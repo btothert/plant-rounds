@@ -87,6 +87,7 @@
   h3.sec{font-size:19px;margin:22px 0 8px;border-bottom:1px solid var(--secline);padding-bottom:4px}
   h3.sec:first-child{margin-top:0}
   h3.sec .room{font-weight:400;color:var(--muted)}
+  h3.sec .loc{display:block;font-size:15px;font-weight:500;color:var(--muted);margin-top:2px}
   h3.sec.caps{text-transform:uppercase;letter-spacing:.01em}
   .field{display:grid;grid-template-columns:170px minmax(0,360px);align-items:center;gap:14px;margin:14px 0}
   .field>label{font-weight:700;font-size:19px}
@@ -384,14 +385,14 @@ const QR_ITEMS = [
   {id:"BOILER-EAST",    name:"East Boilers",                loc:"East Boiler Room (Room 305)",                    short:"East Boilers", rule:"round", go:"boilers", anchor:"panel_be"},
   {id:"BOILER-WEST",    name:"West Boilers",                loc:"West Boiler Room (Room 401)",                    short:"West Boilers", rule:"round", go:"boilers", anchor:"panel_bw"},
   {id:"SUMP-408",       name:"Sump Pump 408",               loc:"Northeast Sludge Pump Room (408)",               short:"408", rule:"round", go:"rest"},
-  {id:"SUMP-500",       name:"Sump Pump 500",               loc:"Lower Old Washwater Pump Room (500)",            short:"500", rule:"round", go:"rest"},
   {id:"SUMP-501",       name:"Sump Pump 501",               loc:"Lower Washwater Pump Room (501)",                short:"501", rule:"round", go:"rest"},
+  {id:"SUMP-500",       name:"Sump Pump 500",               loc:"Lower Old Washwater Pump Room (500)",            short:"500", rule:"round", go:"rest"},
   {id:"HYPO-PUMP",      name:"Sodium Hypochlorite Pump Room", loc:"Outside SHC Pump Room (Room 13)",              short:"Room 13", rule:"round", go:"rest"},
   {id:"HYPO-TANK",      name:"Sodium Hypochlorite Tank Room", loc:"SHC Bulk Tank Area (Room 14)",                 short:"Room 14", rule:"round", go:"rest"},
   {id:"CHEM-DAY-LOWER", name:"Lower Chemical Day Tanks",    loc:"Chemical Bulk Tank Area (Room 304)",             short:"Room 304", rule:"round", go:"rest"},
   {id:"RAW-WATER-UPPER",name:"Upper Raw Water Room",        loc:"Upper Raw Water Room (Room 303)",                short:"Room 303", rule:"round", go:"rest"},
-  {id:"ABBVIE-BADGER",  name:"Abbvie Badger Readings",      loc:"Upper Raw Water Room (Room 303)",                short:"Abbvie Badger", rule:"shift3", go:"ntu", anchor:"q-x-ABBVIE-BADGER", midnight:true},
-  {id:"CITY-TOTALIZER", name:"City Totalizer",              loc:"Bottom Filter 8-11 Gallery - lower level (Room 409)", short:"City Totalizer", rule:"shift3", go:"ntu", anchor:"q-x-ABBVIE-BADGER", midnight:true},
+  {id:"ABBVIE-BADGER",  name:"Abbvie Badger Readings",      loc:"Upper Raw Water Room (Room 303)",                short:"Abbvie Badger", rule:"shift3", go:"midnight", anchor:"q-x-ABBVIE-BADGER", midnight:true},
+  {id:"CITY-TOTALIZER", name:"City Totalizer",              loc:"Bottom Filter 8-11 Gallery - lower level (Room 409)", short:"City Totalizer", rule:"shift3", go:"midnight", anchor:"q-x-ABBVIE-BADGER", midnight:true},
 ];
 const QR = Object.fromEntries(QR_ITEMS.map(q=>[q.id, q]));
 const MIDNIGHT_HOURS = [23, 0];   // 11:00 PM – 12:59 AM counts as the midnight reading
@@ -423,18 +424,20 @@ function buildPages(S){
     {type:"check", key:`${p}c_bubbler`, html:"Check the PSI on the Bubbler System (Above 80psi)", input:{key:`${p}_bubbler_psi`, unit:"psi", min:80, label:"Bubbler PSI"}},
   ];
   const roundRest = (p, withLinks) => [
-    {type:"sec", text:"North Boiler Room", room:"305", qr:["COMP-EAST"], ph:p},
+    {type:"sec", text:"North Boiler Room", room:"305", qr:["COMP-EAST","BOILER-EAST"], ph:p},
     {type:"radio", key:`${p}compressor`, label:"Note which Compressor is running.", options:["Compressor 1","Compressor 2"], required:true, links: [{to:"compressors", label:"Readings", anchor: p==="s" ? "panel_cs" : "panel_ce"}]},
-    {type:"check", key:`${p}c_boilers`, html:"Check the boilers", links: withLinks ? [{to:"boilers", label:"EAST"},{to:"boilers", label:"WEST"}] : null},
-    {type:"sec", text:"Sump Pumps", qr:["SUMP-408","SUMP-500","SUMP-501"], ph:p},
-    {type:"checkall", keys:[`${p}c_s408`,`${p}c_s404`,`${p}c_s401`,`${p}c_s500`,`${p}c_s501`]},
+    {type:"check", key:`${p}c_boilers`, html:"Check the boilers", links: [{to:"boilers", label:"EAST", anchor:"panel_be"}]},
+    {type:"sec", text:"Sump Pumps", qr:["SUMP-408","SUMP-501","SUMP-500"], ph:p},
+    {type:"checkall", keys:[`${p}c_s408`,`${p}c_s404`,`${p}c_s401`,`${p}c_s501`,`${p}c_s500`]},
     {type:"check", key:`${p}c_s408`, html:"408 Northeast Sludge pump room"},
     {type:"check", key:`${p}c_s404`, html:"404 Under Filter 7"},
     {type:"check", key:`${p}c_s401`, html:"401 Northeast Lower Highlift"},
-    {type:"check", key:`${p}c_s500`, html:"500 Lower old washwater pump room"},
     {type:"check", key:`${p}c_s501`, html:"501 Lower washwater pump room"},
-    {type:"sec", text:"Bottom Filter Galleries", room:"403, 404, 409", qr:["NTU-F1-3","NTU-F4-7","NTU-F8-11"], ph:p},
+    {type:"check", key:`${p}c_s500`, html:"500 Lower old washwater pump room"},
+    {type:"sec", text:"Bottom Filter NTUs", loc:"Bottom Filter Galleries (403, 404, 409)", qr:["NTU-F1-3","NTU-F4-7","NTU-F8-11"], ph:p},
     {type:"links", links:[{to:"ntu", label:"Filter NTU Readings"}]},
+    {type:"sec", text:"South Boilers", loc:"South Boiler Room (401)", qr:["BOILER-WEST"], ph:p},
+    {type:"check", key:`${p}c_southboil`, html:"Check the South boilers", links:[{to:"boilers", label:"Readings", anchor:"panel_bw"}]},
     {type:"sec", text:"Upper Raw Water Room", room:"303", qr:["RAW-WATER-UPPER"], ph:p},
     {type:"check", key:`${p}c_raw_walk`, html:"Walk through: pumps and equipment are running normally, no leaks."},
     {type:"check", key:`${p}c_raw_doors`, html:"Check that the doors are locked and pulled closed."},
@@ -510,7 +513,7 @@ function buildPages(S){
       {key:"bfree", label:"Bottom Free", unit:"mg/L"},
       {key:"ctot", label:"City Total", unit:"mg/L"},
       {key:"atot", label:"Abbvie Total", unit:"mg/L"},
-    ], minFilled:1},
+    ], minFilled:4},
   ]},
   { id:"start1", tab:"1st Round", title:"<b>1st</b> Round", items:[
     {type:"sec", text:"Operators office", room:"115"},
@@ -523,27 +526,20 @@ function buildPages(S){
     {type:"check", key:"s_phone", html:"Grab the <b>operators mobile phone.</b>"},
     {type:"check", key:"s_filters", html:"Physically make sure all of the filters are in service and the valves are in the proper position."},
     {type:"check", key:"s_doors", html:"Check that all of the doors are locked and pulled closed."},
-    {type:"sec", text:"Electrical Room", room:"106", qr:["ELEC-ROOM"], ph:"s"},
+    {type:"sec", text:"Breakers", loc:"Electrical Room (106)", qr:["ELEC-ROOM"], ph:"s"},
     {type:"check", key:"s_breakers", html:"Make sure the main breakers are in NORMAL CONDITION."},
-    {type:"sec", text:"Work Shop", room:"105", qr:["DEHUM-WEST"], ph:"s"},
+    {type:"sec", text:"West Dehumidifier", loc:"Work Shop (105)", qr:["DEHUM-WEST"], ph:"s"},
     {type:"check", key:"s_westdh", html:"Check that the West dehumidifier is running", links:[{to:"dehum", label:"Readings", anchor:"panel_dhw"}]},
   ]},
   { id:"start2", tab:"1st Cont.", title:"<b>1st</b> Round", tag:"continued", items:[
     ...roundCore("s"),
-    {type:"sec", text:"Electrical/Dehumidifier Room", room:"124", qr:["DEHUM-EAST"], ph:"s"},
+    {type:"sec", text:"East Dehumidifier", loc:"Electrical/Dehumidifier Room (124)", qr:["DEHUM-EAST"], ph:"s"},
     {type:"check", key:"s_eastdh", html:"Check that the East dehumidifier is running", links:[{to:"dehum", label:"Readings", anchor:"panel_dhe"}]},
     ...roundRest("s", true),
   ]},
   { id:"ntu", tab:"Filter NTU", icon:"turb", detail:true, required:true, back:"start2", title:"Bottom Filter <b>NTU</b>", items:[
     {type:"qrstrip", qr:["NTU-F1-3","NTU-F4-7","NTU-F8-11"]},
     {type:"grid", key:"ntu", cols:["1st Round","2nd Round"], rows:filters, sameAs:true},
-    {type:"shift3", items:[
-      {type:"qrstrip", qr:["ABBVIE-BADGER","CITY-TOTALIZER"], id:"q-x-ABBVIE-BADGER"},
-      {type:"number", key:"abbTop", label:"Top Abbvie Badger"},
-      {type:"number", key:"abbMid", label:"Middle Abbvie Badger"},
-      {type:"number", key:"abbBot", label:"Bottom Abbvie Badger"},
-      {type:"number", key:"cityTot", label:"City Totalizer"},
-    ]},
   ]},
   { id:"end1", tab:"2nd Round", title:"<b>2nd</b> Round", items:[
     {type:"sec", text:"Operators office", room:"115"},
@@ -553,14 +549,14 @@ function buildPages(S){
     {type:"sec", text:"Making the Round"},
     {type:"check", key:"e_phone", html:"Grab the operators mobile phone."},
     {type:"check", key:"e_washed", html:"Physically make sure that the filters you washed are back in service."},
-    {type:"sec", text:"Electrical Room", room:"106", qr:["ELEC-ROOM"], ph:"e"},
+    {type:"sec", text:"Breakers", loc:"Electrical Room (106)", qr:["ELEC-ROOM"], ph:"e"},
     {type:"check", key:"e_breakers", html:"Make sure the main breakers are in NORMAL CONDITION."},
-    {type:"sec", text:"Work Shop", room:"105", qr:["DEHUM-WEST"], ph:"e"},
+    {type:"sec", text:"West Dehumidifier", loc:"Work Shop (105)", qr:["DEHUM-WEST"], ph:"e"},
     {type:"check", key:"e_westdh", html:"Check that the West dehumidifier is running", links:[{to:"dehum", label:"Readings", anchor:"panel_dhw"}]},
     ...roundCore("e"),
   ]},
   { id:"end2", tab:"2nd Cont.", title:"<b>2nd</b> Round", tag:"continued", items:[
-    {type:"sec", text:"Electrical/Dehumidifier Room", room:"124", qr:["DEHUM-EAST"], ph:"e"},
+    {type:"sec", text:"East Dehumidifier", loc:"Electrical/Dehumidifier Room (124)", qr:["DEHUM-EAST"], ph:"e"},
     {type:"check", key:"e_eastdh", html:"Check that the East dehumidifier is running", links:[{to:"dehum", label:"Readings", anchor:"panel_dhe"}]},
     ...roundRest("e", false),
   ]},
@@ -572,6 +568,15 @@ function buildPages(S){
 
   /* ---------- Detail pages (required:true = must be filled) ---------- */
   { id:"qr", tab:"QR Scans", detail:true, required:true, back:"review", icon:"none", title:"<b>QR Scans</b> this round", items:[{type:"qrlist"}]},
+  { id:"midnight", tab:"🌙 Midnight", detail:true, required:true, back:"scada", icon:"none", title:"3rd Shift <b>Midnight Readings</b>", items:[
+    {type:"shift3", items:[
+      {type:"qrstrip", qr:["ABBVIE-BADGER","CITY-TOTALIZER"], id:"q-x-ABBVIE-BADGER"},
+      {type:"number", key:"abbTop", label:"Top Abbvie Badger"},
+      {type:"number", key:"abbMid", label:"Middle Abbvie Badger"},
+      {type:"number", key:"abbBot", label:"Bottom Abbvie Badger"},
+      {type:"number", key:"cityTot", label:"City Totalizer"},
+    ]},
+  ]},
   { id:"chem", tab:"Chemical Tanks", detail:true, back:"scada", title:"<b>Chemical Tank Levels</b> on the SCADA", items:[
     {type:"number", key:"ch_fl_bulk", label:"Fluoride <b>BULK</b> Tank", min:200, low:"LOW @ 200 Gals"},
     {type:"number", key:"ch_fl_day", label:"Fluoride <b>Day</b> Tank"},
@@ -663,6 +668,8 @@ function newDraft(){
   if (last && last.f.incOp) f.prevOp = last.f.incOp;
   const lk = LS.get("ncw2_lake", null);
   if (lk && lk.ok){ f.lake_f = String(lk.f); f.lake_auto = "1"; }
+  const wx = LS.get("ncw2_wx", null);
+  if (wx && wx.ok && Date.now() - new Date(wx.observed).getTime() < 3*3600e3){ f.wx_f = String(wx.f); f.wx_wind = wx.wind; f.wx_auto = "1"; }
   return { id: "r"+Date.now().toString(36), started: new Date().toISOString(), f, photos: [], scans: {} };
 }
 let saveTimer;
@@ -695,7 +702,7 @@ function fieldsOf(page){
   const push = (o) => o.key && out.push(Object.assign({page:page.id}, o, page.required ? {optional:!!o.computed || !!o.qrOpt || !!o.keepOpt} : opt!=null ? {optional:true} : {}));
   const walk = (items) => items.forEach(it=>{
     if (it.type==="grid"){
-      if (it.timeRow) it.cols.forEach((c,ci)=>push({key:`${it.key}_time_${ci}`, label:`Residual time ${c}`, optional:true}));
+      if (it.timeRow) it.cols.forEach((c,ci)=>push({key:`${it.key}_time_${ci}`, label:`Residual time ${c}`, optional: it.minFilled ? ci>=it.minFilled : true}));
       it.rows.forEach(r=>{ if (r.oos) return; it.cols.forEach((c,ci)=>push({
         key:`${it.key}_${r.key}_${ci}`, label:`${r.label} (${it.timeRow?"#"+c:c})`,
         num:true, min:r.min, max:r.max, optional: it.minFilled ? ci>=it.minFilled : false })); });
@@ -723,6 +730,9 @@ function fieldsOf(page){
     } else if (it.type==="lake"){
       push({key:"lake_f", label:"Lake Michigan water temp (°F)", num:true, optional:true});
       push({key:"lake_src", label:"Lake temp source", optional:true});
+      push({key:"wx_f", label:"Outside temp (°F)", num:true, optional:true});
+      push({key:"wx_wind", label:"Wind direction", optional:true});
+      push({key:"wx_src", label:"Weather source", optional:true});
     } else if (it.type==="textarea"){
       push({key:it.key, label:"Notes", optional:true});
     } else if (it.type==="qrlist"){
@@ -813,15 +823,22 @@ function tabBtn(p){
   const cls = st.flags ? "flag" : st.done ? "done" : "";
   return `<button class="tab ${p.detail?"detail":""} ${p.pf?"pf":""} ${p.id===pageId?"on":""}" data-page="${p.id}"><span class="dot ${cls}"></span>${p.tab}</button>`;
 }
+const PINNED = {scada:"midnight", start2:"ntu"};   // tabs shown right after a main page
+function tabsHtml(){
+  const pinned = id => id==="midnight" ? val("shift")==="3rd" : true;
+  const main = navOrder().map(p=>tabBtn(p) + (PINNED[p.id] && pinned(PINNED[p.id]) ? tabBtn(pageById(PINNED[p.id])) : "")).join("");
+  const rest = detailPages().filter(p=>!Object.values(PINNED).includes(p.id));
+  return main + `<span class="tabsep">Details</span>` + rest.map(tabBtn).join("") + tabBtn(pfPage());
+}
 function renderTabs(){
-  $("#tabs").innerHTML = navOrder().map(tabBtn).join("") + `<span class="tabsep">Details</span>` + detailPages().map(tabBtn).join("") + tabBtn(pfPage());
+  $("#tabs").innerHTML = tabsHtml();
   const on = $("#tabs .tab.on"), bar = $("#tabs");
   if (on && bar) bar.scrollLeft = on.offsetLeft - (bar.clientWidth - on.offsetWidth) / 2;   // sideways only: never moves the page
 }
 function refreshTabDots(){
   const bar = $("#tabs"); if (!bar) return;
   const x = bar.scrollLeft, tmp = document.createElement("div");
-  tmp.innerHTML = navOrder().map(tabBtn).join("") + `<span class="tabsep">Details</span>` + detailPages().map(tabBtn).join("") + tabBtn(pfPage());
+  tmp.innerHTML = tabsHtml();
   const olds = bar.children, news = tmp.children;
   if (olds.length !== news.length) return renderTabs();
   for (let i = 0; i < news.length; i++) if (olds[i].className !== news[i].className || olds[i].innerHTML !== news[i].innerHTML){ olds[i].className = news[i].className; olds[i].innerHTML = news[i].innerHTML; }
@@ -862,7 +879,7 @@ function selectHtml(it){
 function renderItem(it){
   if (it.showIf && !it.showIf(draft.f)) return "";
   switch(it.type){
-    case "sec": return `<h3 class="sec ${it.caps?"caps":""} ${it.qr?"hasqr":""}" ${it.qr?`id="q-${it.ph}-${it.qr[0]}"`:""}><span>${esc(it.text)} ${it.room?`<span class="room">(${esc(it.room)})</span>`:""}</span>${it.qr?qrChips(it.qr, it.ph):""}</h3>${it.qr?it.qr.slice(1).map(id=>`<span id="q-${it.ph}-${id}"></span>`).join(""):""}`;
+    case "sec": return `<h3 class="sec ${it.caps?"caps":""} ${it.qr?"hasqr":""}" ${it.qr?`id="q-${it.ph}-${it.qr[0]}"`:""}><span>${esc(it.text)} ${it.room?`<span class="room">(${esc(it.room)})</span>`:""}${it.loc?`<span class="loc">${esc(it.loc)}</span>`:""}</span>${it.qr?qrChips(it.qr, it.ph):""}</h3>${it.qr?it.qr.slice(1).map(id=>`<span id="q-${it.ph}-${id}"></span>`).join(""):""}`;
     case "qrstrip": return `<div class="qrstrip" ${it.id?`id="${it.id}"`:""}><span class="qrlab">${QR_ICON} QR</span>${qrChips(it.qr)}</div>`;
     case "qrlist": return renderQrList();
     case "date": return `<div class="field"><label>${it.label}</label><input type="date" class="ctl" data-k="${it.key}" value="${esc(val(it.key)||"")}"></div>`;
@@ -885,7 +902,7 @@ function renderItem(it){
       return `<div class="lakebox ${old?"old":""}"><div class="lakehead"><span class="lakeic">🌊</span><b>Lake Michigan water temp</b></div>
         <div class="lakerow"><div class="samecell" style="max-width:220px">${numInput("lake_f",{ph:"°F"})}<span class="lakeunit">°F</span></div>
         ${settings.lakeUrl?`<button class="sameall" data-lakerefresh="1">↻ Update</button>`:""}</div>
-        <div class="hint">${info}</div></div>`;
+        <div class="hint">${info}</div></div>` + weatherBox();
     }
     case "hero": return `<div class="homebanner"><img src="${IMG.logoW}" alt="City of North Chicago Water Department"></div>`;
     case "cols": return `<div class="cols">${it.items.map(renderItem).join("")}</div>`;
@@ -932,7 +949,7 @@ function renderItem(it){
       });
       h += `</tbody></table>`;
       if (it.key==="ntu") h += `<div class="hint">Tap <b>✓</b> next to a 2nd Round box to copy the 1st Round number when it hasn't changed. Readings above ${settings.ntuLimit} NTU are flagged red. Out-of-service filters (OOS) can be changed in Records › Settings.</div>`;
-      if (it.key==="res") h += `<div class="hint">Times are 24-hour (type 2218 for 22:18, or tap <b>Now</b>). Finished Free outside ${settings.freeMin}–${settings.freeMax} mg/L is flagged red. Only the first reading is required.</div>`;
+      if (it.key==="res") h += `<div class="hint">Times are 24-hour (type 2218 for 22:18, or tap <b>Now</b>). Finished Free outside ${settings.freeMin}–${settings.freeMax} mg/L is flagged red. Readings #1–#4 are required; #5 is optional.</div>`;
       return h;
     }
     case "shift3": {
@@ -1426,6 +1443,28 @@ function lakeLabel(lk){
   const ago = hrs < 1 ? "under 1 h ago" : hrs < 48 ? Math.round(hrs)+" h ago" : Math.round(hrs/24)+" days ago";
   return `${lk.source} · as of ${t.toLocaleString([], {month:"short", day:"numeric", hour:"numeric", minute:"2-digit"})} (${ago})`;
 }
+const WINDS = ["N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSW","SW","WSW","W","WNW","NW","NNW","Calm","Variable"];
+function weatherBox(){
+  const src = val("wx_src") || "", w = val("wx_wind") || "";
+  const info = src ? esc(src) : (settings.lakeUrl ? "Waiting for a reading — needs internet once" : "Type the outside temperature and wind direction");
+  return `<div class="lakebox"><div class="lakehead"><span class="lakeic">🌤️</span><b>Outside temperature &amp; wind</b></div>
+    <div class="lakerow"><div class="samecell" style="max-width:150px">${numInput("wx_f",{ph:"°F"})}<span class="lakeunit">°F</span></div>
+    <label style="display:flex;align-items:center;gap:8px;font-weight:600">Wind from <select class="ctl" data-k="wx_wind" style="width:auto;min-width:96px"><option value="">—</option>${WINDS.map(d=>`<option ${d===w?"selected":""}>${d}</option>`).join("")}</select></label>
+    ${settings.lakeUrl?`<button class="sameall" data-lakerefresh="1">↻ Update</button>`:""}</div>
+    <div class="hint">${info}</div></div>`;
+}
+const wxCache = () => LS.get("ncw2_wx", null);
+function wxLabel(w){
+  const t = new Date(w.observed);
+  return `${w.source} · as of ${t.toLocaleString([], {month:"short", day:"numeric", hour:"numeric", minute:"2-digit"})}`;
+}
+function applyWeather(force){
+  const w = wxCache(); if (!w || !w.ok) return false;
+  if (force || (!filled("wx_f") && !filled("wx_wind")) || val("wx_auto")){
+    setValQuiet("wx_f", String(w.f)); setValQuiet("wx_wind", w.wind); setValQuiet("wx_src", wxLabel(w)); setValQuiet("wx_auto", "1"); save(); return true;
+  }
+  return false;
+}
 function applyLake(force){
   const lk = lakeCache(); if (!lk || !lk.ok) return false;
   if (force || !filled("lake_f") || val("lake_auto")){
@@ -1441,12 +1480,20 @@ async function fetchLake(manual){
   try {
     const r = await fetch(settings.lakeUrl + (settings.lakeUrl.includes("?") ? "&" : "?") + "lake=1", {cache:"no-store"});
     const d = await r.json();
-    if (d && d.ok){ LS.set("ncw2_lake", d); applyLake(true); if (view==="form" && pageId==="scada") render(); if (manual) toast(`Lake temp ${d.f}°F updated`); }
-    else if (manual) toast("No recent lake reading available right now");
-  } catch(e){ if (manual) toast("Couldn't reach the lake temperature link"); }
+    const w = d && d.weather;
+    if (w && w.ok){ LS.set("ncw2_wx", w); applyWeather(manual); }
+    if (d && d.ok){ LS.set("ncw2_lake", d); applyLake(true); }
+    if (view==="form" && pageId==="scada") render();
+    if (manual){
+      const parts = [];
+      if (d && d.ok) parts.push(`Lake ${d.f}°F`);
+      if (w && w.ok) parts.push(`Outside ${w.f}°F, wind ${w.wind}`);
+      toast(parts.length ? parts.join(" · ") + " updated" : "No recent reading available right now");
+    }
+  } catch(e){ if (manual) toast("Couldn't reach the Google script link"); }
   finally { lakeBusy = false; }
 }
-setTimeout(()=>{ applyLake(false); fetchLake(false); }, 800);
+setTimeout(()=>{ applyLake(false); applyWeather(false); fetchLake(false); }, 800);
 setInterval(()=>fetchLake(false), 30*60*1000);
 window.addEventListener("online", ()=>fetchLake(false));
 
@@ -1692,6 +1739,7 @@ document.addEventListener("input", e=>{
     if (!val(other)){ setVal(other, "OFF"); const o = document.querySelector(`[data-k="${other}"]`); if (o) o.value = "OFF"; }
   }
   if (k==="lake_f"){ setVal("lake_auto",""); setVal("lake_src", v ? "Entered by operator" : ""); }
+  if (k==="wx_f" || k==="wx_wind"){ setVal("wx_auto",""); setVal("wx_src", (val("wx_f")||val("wx_wind")) ? "Entered by operator" : ""); }
   if (["ch_shc_b1","ch_shc_b2"].includes(k)){ recalc(); const t = document.querySelector('[data-k="ch_shc_total"]'); if (t){ t.value = val("ch_shc_total")||""; const n=parseFloat(t.value); t.classList.toggle("flag", !isNaN(n) && n<1500); t.classList.toggle("ok", !isNaN(n) && n>=1500);} }
   refreshTabDots(); renderPager();
 });
