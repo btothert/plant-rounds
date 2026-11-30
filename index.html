@@ -203,6 +203,7 @@
   .note{font-size:15px;color:var(--muted);margin:4px 0 2px 4px}
   .alert{border-radius:12px;padding:14px 16px;margin:14px 0;font-weight:600;line-height:1.45}
   .alert.red{background:var(--red-soft);color:var(--maroon)}
+  .alert.green{background:var(--green-soft);color:var(--green);font-weight:500}
   .alert.amber{background:var(--amber-soft);color:var(--amber);font-weight:500}
   .alert big{font-size:20px;display:block}
   .panel{border:1.5px solid var(--panelb);background:var(--panel);border-radius:14px;padding:12px 16px;margin:12px 0}
@@ -1145,7 +1146,7 @@ function renderSettings(){
     <div class="page-title"><h2><b>Settings</b></h2></div>
     <div class="field"><label>Operators</label><div><textarea class="ctl" id="setOps" style="min-height:150px">${esc(settings.operators.join("\n"))}</textarea><div class="hint">One name per line. Used in the operator dropdowns.</div></div></div>
     <div class="field"><label>Out-of-service filters</label><div><input class="ctl" id="setOos" value="${esc(settings.oosFilters.join(", "))}"><div class="hint">Filter numbers, separated by commas. These show as OOS on the NTU page.</div></div></div>
-    <div class="field"><label>Google script link</label><div><input class="ctl" id="setLake" placeholder="https://script.google.com/macros/s/…/exec" value="${esc(settings.lakeUrl||"")}" autocomplete="off"><div class="hint">The web address of the Lake Temperature Google script (ends in /exec). It fills in the lake temperature and receives each submitted round for the daily report. Leave blank to work on this iPad only.</div></div></div>
+    <div class="field"><label>Google script link</label><div><input class="ctl" id="setLake" placeholder="https://script.google.com/macros/s/…/exec" value="${esc(settings.lakeUrl||"")}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"><button class="sameall" id="testLinkBtn" style="margin-top:8px">Test the link</button><div class="alert" id="linkTest" hidden style="margin-top:8px"></div><div class="hint">The web address of the Lake Temperature Google script (ends in /exec). It fills in the lake temperature and receives each submitted round for the daily report. Leave blank to work on this iPad only.</div></div></div>
     <div class="field"><label>Filter NTU limit</label><input class="ctl" id="setNtu" inputmode="decimal" value="${settings.ntuLimit}"></div>
     <div class="field"><label>Free residual range</label><div style="display:flex;gap:10px;align-items:center"><input class="ctl" id="setMin" inputmode="decimal" value="${settings.freeMin}"> to <input class="ctl" id="setMax" inputmode="decimal" value="${settings.freeMax}"></div></div>
     <p class="hint" style="margin-top:14px">Offline mode: ${offlineReady ? "<b style='color:var(--green)'>Ready</b> — this iPad can open the app and scan with no Wi-Fi." : "Not active here. It turns on when the app is opened from the GitHub Pages link while online."}</p>
@@ -1472,13 +1473,42 @@ function applyLake(force){
   }
   return false;
 }
+function cleanLink(v){
+  let u = String(v||"").replace(/\s+/g,"").replace(/[\u200B-\u200D\uFEFF]/g,"");
+  const m = u.match(/https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec/);
+  return m ? m[0] : u;
+}
+function linkProblem(u){
+  if (!u) return "No link saved.";
+  if (/googleusercontent/.test(u)) return "This is a temporary Google address (googleusercontent). Use the link that starts https://script.google.com/macros/s/ and ends in /exec.";
+  if (!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(u)) return "The link should start https://script.google.com/macros/s/ and end in /exec.";
+  return "";
+}
+async function testLink(){
+  const u = cleanLink(($("#setLake")||{}).value || settings.lakeUrl);
+  const out = $("#linkTest"); if (!out) return;
+  const bad = linkProblem(u);
+  const show = (ok, msg) => { out.hidden = false; out.className = "alert " + (ok ? "green" : "amber"); out.innerHTML = msg; };
+  if (bad) return show(false, "✗ " + esc(bad));
+  show(true, "Testing…");
+  const t0 = Date.now();
+  try {
+    const r = await fetch(u + "?lake=1", {cache:"no-store"});
+    const txt = await r.text();
+    let d = null; try { d = JSON.parse(txt); } catch(e){}
+    if (d && (d.ok || d.weather)) show(true, `✓ Link works (${Date.now()-t0} ms).` + (d.ok?` Lake ${d.f}°F.`:"") + (d.weather&&d.weather.ok?` Outside ${d.weather.f}°F, wind ${d.weather.wind}.`:"") + " Tap Save settings.");
+    else show(false, `✗ Google answered (HTTP ${r.status}) but not with a reading. Start: ${esc(txt.slice(0,120))}`);
+  } catch(e){
+    show(false, `✗ The iPad couldn't reach the link from inside the app: ${esc(String(e && e.message || e))}.<br>Link checked: …${esc(u.slice(-22))} (${u.length} characters).<br>If the same link opens in Safari, this iPad's settings or network are blocking the app — see Settings › Screen Time › Content & Privacy, or a work VPN / content filter.`);
+  }
+}
 let lakeBusy = false;
 async function fetchLake(manual){
   if (!settings.lakeUrl || lakeBusy) return;
   if (!navigator.onLine){ if (manual) toast("No connection — using the last saved reading"); return; }
   lakeBusy = true;
   try {
-    const r = await fetch(settings.lakeUrl + (settings.lakeUrl.includes("?") ? "&" : "?") + "lake=1", {cache:"no-store"});
+    const r = await fetch(cleanLink(settings.lakeUrl) + "?lake=1", {cache:"no-store"});
     const d = await r.json();
     const w = d && d.weather;
     if (w && w.ok){ LS.set("ncw2_wx", w); applyWeather(manual); }
@@ -1528,7 +1558,7 @@ function sendStatus(){
 }
 let sending = false;
 async function sendRounds(manual){
-  const url = settings.lakeUrl;
+  const url = cleanLink(settings.lakeUrl);
   if (!url){ if (manual) toast("Add the Google script link in Settings first"); return; }
   if (sending) return;
   const queue = records.filter(r=>r.sent===false).reverse();   // oldest first
@@ -1824,6 +1854,7 @@ document.addEventListener("click", e=>{
     case "settingsBtn": return withPin(()=>{ view="settings"; render(); });
     case "backRecs": view = (view==="settings" && !openRecordId) ? "home" : "records"; return render();
     case "delRec": return withPin(()=>confirmBox("Delete this record from this iPad?", "Delete", ()=>{ records = records.filter(r=>r.id!==openRecordId); LS.set("ncw2_records", records); view="records"; render(); }));
+    case "testLinkBtn": return testLink();
     case "saveSettings": { (async () => {
       const p1 = ($("#setPin").value||"").trim(), p2 = ($("#setPin2").value||"").trim();
       let pinHash = settings.pinHash || "";
@@ -1835,7 +1866,7 @@ document.addEventListener("click", e=>{
       }
       const ops = $("#setOps").value.split("\n").map(s=>s.trim()).filter(Boolean);
       const oos = $("#setOos").value.split(/[,\s]+/).map(Number).filter(n=>n>=1 && n<=11);
-      settings = { operators: ops.length?ops:DEFAULT_SETTINGS.operators, oosFilters: oos, lakeUrl: ($("#setLake").value||"").trim(),
+      settings = { operators: ops.length?ops:DEFAULT_SETTINGS.operators, oosFilters: oos, lakeUrl: cleanLink($("#setLake").value),
         ntuLimit: parseFloat($("#setNtu").value) || DEFAULT_SETTINGS.ntuLimit,
         freeMin: parseFloat($("#setMin").value) || DEFAULT_SETTINGS.freeMin,
         freeMax: parseFloat($("#setMax").value) || DEFAULT_SETTINGS.freeMax, pinHash };
