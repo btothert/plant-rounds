@@ -198,6 +198,10 @@
   .pfbtn{border:2px solid var(--red);color:var(--red);background:var(--surface);border-radius:999px;padding:10px 24px;font-weight:700;font-size:19px}
   .pfbtn:active{background:var(--red-soft)}
   .links{display:flex;gap:8px;flex-wrap:wrap}
+  .linkwrap{display:inline-flex;flex-direction:column;align-items:center;gap:3px}
+  .freq{font-size:12px;font-weight:600;color:var(--muted);white-space:nowrap}
+  .freq.ok{color:var(--green)}
+  .pagenote{margin:-4px 0 12px}
   .radios{display:flex;gap:10px;flex-wrap:wrap;margin:6px 0 4px 4px}
   .radio{border:1.5px solid var(--line);background:var(--field);border-radius:999px;padding:10px 18px;font-weight:600}
   .radio.on{background:var(--blue);color:#fff;border-color:var(--blue)}
@@ -427,8 +431,8 @@ function buildPages(S){
   ];
   const roundRest = (p, withLinks) => [
     {type:"sec", text:"North Boiler Room", room:"305", qr:["COMP-EAST","BOILER-EAST"], ph:p},
-    {type:"radio", key:`${p}compressor`, label:"Note which Compressor is running.", options:["Compressor 1","Compressor 2"], required:true, links: [{to:"compressors", label:"Readings", anchor: p==="s" ? "panel_cs" : "panel_ce"}]},
-    {type:"check", key:`${p}c_boilers`, html:"Check the boilers", links: [{to:"boilers", label:"EAST", anchor:"panel_be"}]},
+    {type:"radio", key:`${p}compressor`, label:"Note which Compressor is running.", options:["Compressor 1","Compressor 2"], required:true, links: [{to:"compressors", label:"Readings", anchor: p==="s" ? "panel_cs" : "panel_ce", freq:"Twice per shift", done: p==="s" ? "cs_pressure" : "ce_pressure"}]},
+    {type:"check", key:`${p}c_boilers`, html:"Check the boilers", links: [{to:"boilers", label:"EAST", anchor:"panel_be", freq:"Once per shift", done:"be_b1t"}]},
     {type:"sec", text:"Sump Pumps"},
     {type:"checkall", keys:[`${p}c_s408`,`${p}c_s404`,`${p}c_s401`]},
     {type:"check", key:`${p}c_s408`, html:"408 Northeast Sludge pump room", qr:"SUMP-408", ph:p},
@@ -437,11 +441,11 @@ function buildPages(S){
     {type:"sec", text:"Bottom Filter NTUs", loc:"Bottom Filter Galleries (403, 404, 409)", qr:["NTU-F1-3","NTU-F4-7","NTU-F8-11"], ph:p},
     {type:"links", links:[{to:"ntu", label:"Filter NTU Readings"}]},
     {type:"sec", text:"South Boilers", loc:"South Boiler Room (401)", qr:["BOILER-WEST"], ph:p},
-    {type:"check", key:`${p}c_southboil`, html:"Check the South boilers", links:[{to:"boilers", label:"Readings", anchor:"panel_bw"}]},
-    {type:"check", key:`${p}c_lowraw`, html:"Check the Lower Raw Water Room"},
+    {type:"check", key:`${p}c_southboil`, html:"Check the South boilers", links:[{to:"boilers", label:"Readings", anchor:"panel_bw", freq:"Once per shift", done:"bw_b1t"}]},
     {type:"sec", text:"Washwater Pump Rooms", loc:"Sump pumps 501 and 500"},
     {type:"check", key:`${p}c_s501`, html:"501 Lower washwater pump room", qr:"SUMP-501", ph:p},
     {type:"check", key:`${p}c_s500`, html:"500 Lower old washwater pump room", qr:"SUMP-500", ph:p},
+    {type:"check", key:`${p}c_lowraw`, html:"Check the Lower Raw Water Room"},
     {type:"sec", text:"Upper Raw Water Room", room:"303", qr:["RAW-WATER-UPPER"], ph:p},
     {type:"check", key:`${p}c_raw_walk`, html:"Walk through: pumps and equipment are running normally, no leaks."},
     {type:"check", key:`${p}c_raw_doors`, html:"Check that the doors are locked and pulled closed."},
@@ -533,12 +537,12 @@ function buildPages(S){
     {type:"sec", text:"Breakers", loc:"Electrical Room (106)", qr:["ELEC-ROOM"], ph:"s"},
     {type:"check", key:"s_breakers", html:"Make sure the main breakers are in NORMAL CONDITION."},
     {type:"sec", text:"West Dehumidifier", loc:"Work Shop (105)", qr:["DEHUM-WEST"], ph:"s"},
-    {type:"check", key:"s_westdh", html:"Check that the West dehumidifier is running", links:[{to:"dehum", label:"Readings", anchor:"panel_dhw"}]},
+    {type:"check", key:"s_westdh", html:"Check that the West dehumidifier is running", links:[{to:"dehum", label:"Readings", anchor:"panel_dhw", freq:"Once per shift", done:"dhw_hrs"}]},
   ]},
   { id:"start2", tab:"1st Cont.", title:"<b>1st</b> Round", tag:"continued", items:[
     ...roundCore("s"),
     {type:"sec", text:"East Dehumidifier", loc:"Electrical/Dehumidifier Room (124)", qr:["DEHUM-EAST"], ph:"s"},
-    {type:"check", key:"s_eastdh", html:"Check that the East dehumidifier is running", links:[{to:"dehum", label:"Readings", anchor:"panel_dhe"}]},
+    {type:"check", key:"s_eastdh", html:"Check that the East dehumidifier is running", links:[{to:"dehum", label:"Readings", anchor:"panel_dhe", freq:"Once per shift", done:"dhe_hrs"}]},
     ...roundRest("s", true),
   ]},
   { id:"ntu", tab:"Filter NTU", icon:"turb", detail:true, required:true, back:"start2", title:"Bottom Filter <b>NTU</b>", items:[
@@ -556,12 +560,12 @@ function buildPages(S){
     {type:"sec", text:"Breakers", loc:"Electrical Room (106)", qr:["ELEC-ROOM"], ph:"e"},
     {type:"check", key:"e_breakers", html:"Make sure the main breakers are in NORMAL CONDITION."},
     {type:"sec", text:"West Dehumidifier", loc:"Work Shop (105)", qr:["DEHUM-WEST"], ph:"e"},
-    {type:"check", key:"e_westdh", html:"Check that the West dehumidifier is running", links:[{to:"dehum", label:"Readings", anchor:"panel_dhw"}]},
+    {type:"check", key:"e_westdh", html:"Check that the West dehumidifier is running", links:[{to:"dehum", label:"Readings", anchor:"panel_dhw", freq:"Once per shift", done:"dhw_hrs"}]},
     ...roundCore("e"),
   ]},
   { id:"end2", tab:"2nd Cont.", title:"<b>2nd</b> Round", tag:"continued", items:[
     {type:"sec", text:"East Dehumidifier", loc:"Electrical/Dehumidifier Room (124)", qr:["DEHUM-EAST"], ph:"e"},
-    {type:"check", key:"e_eastdh", html:"Check that the East dehumidifier is running", links:[{to:"dehum", label:"Readings", anchor:"panel_dhe"}]},
+    {type:"check", key:"e_eastdh", html:"Check that the East dehumidifier is running", links:[{to:"dehum", label:"Readings", anchor:"panel_dhe", freq:"Once per shift", done:"dhe_hrs"}]},
     ...roundRest("e", false),
   ]},
   { id:"notes", tab:"Notes", title:"<b>Note</b> any concerns", items:[
@@ -595,14 +599,17 @@ function buildPages(S){
     {type:"number", key:"ch_shc_d2", label:"SHC <b>Day</b> Tank 2"},
   ]},
   { id:"dehum", tab:"Dehumidifiers", detail:true, noOptTag:true, back:"start1", title:"Plant <b>Dehumidifiers</b>", items:[
+    {type:"alert", tone:"amber pagenote", html:"Dehumidifier readings are recorded <b>once per shift</b>."},
     dhBlock("dhw", "West Shop", "Room 105", "DEHUM-WEST"),
     dhBlock("dhe", "East DH1", "Room 124", "DEHUM-EAST"),
   ]},
   { id:"compressors", tab:"Compressors", detail:true, required:true, back:"start2", title:"<b>North Compressors</b> (305)", items:[
+    {type:"alert", tone:"amber pagenote", html:"Compressor readings are recorded <b>twice per shift</b>: 1st Round and 2nd Round."},
     compBlock("cs", "1st Round"),
     compBlock("ce", "2nd Round"),
   ]},
   { id:"boilers", tab:"Boilers", detail:true, back:"start2", title:"<b>Boilers</b>", items:[
+    {type:"alert", tone:"amber pagenote", html:"Boiler readings are recorded <b>once per shift</b>."},
     boilerBlock("be", "East Boiler Room", "305", "BOILER-EAST"),
     boilerBlock("bw", "West Boiler Room", "401", "BOILER-WEST"),
   ]},
@@ -874,7 +881,12 @@ function numInput(key, opts={}){
   const cls = isFlag(fd, v) ? "flag" : (v!=="" && (opts.min!=null||opts.max!=null)) ? "ok" : "";
   return `<input class="ctl ${cls}" inputmode="decimal" data-k="${key}" data-num="1" ${opts.min!=null?`data-min="${opts.min}"`:""} ${opts.max!=null?`data-max="${opts.max}"`:""} value="${esc(v)}" placeholder="${esc(opts.ph||"")}" autocomplete="off" ${opts.readonly?"readonly":""}>`;
 }
-function linksHtml(links){ return links ? `<div class="links">${links.map(l=>`<button class="linkpill" data-open="${l.to}" ${l.anchor?`data-anchor="${l.anchor}"`:""}>${esc(l.label)}</button>`).join("")}</div>` : ""; }
+function linksHtml(links){ return links ? `<div class="links">${links.map(l=>{
+    const pill = `<button class="linkpill" data-open="${l.to}" ${l.anchor?`data-anchor="${l.anchor}"`:""}>${esc(l.label)}</button>`;
+    if (!l.freq) return pill;
+    const done = l.done && filled(l.done);
+    return `<span class="linkwrap">${pill}<span class="freq ${done?"ok":""}">${done ? "✓ Recorded" : esc(l.freq)}</span></span>`;
+  }).join("")}</div>` : ""; }
 function selectHtml(it){
   const v = val(it.key)||"";
   const bad = it.flagValue && v===it.flagValue;
