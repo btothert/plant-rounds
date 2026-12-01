@@ -87,6 +87,7 @@
   h3.sec{font-size:19px;margin:22px 0 8px;border-bottom:1px solid var(--secline);padding-bottom:4px}
   h3.sec:first-child{margin-top:0}
   h3.sec .room{font-weight:400;color:var(--muted)}
+  .rowqr{flex:0 0 auto;scroll-margin-top:150px}
   h3.sec .loc{display:block;font-size:15px;font-weight:500;color:var(--muted);margin-top:2px}
   h3.sec.caps{text-transform:uppercase;letter-spacing:.01em}
   .field{display:grid;grid-template-columns:170px minmax(0,360px);align-items:center;gap:14px;margin:14px 0}
@@ -428,21 +429,23 @@ function buildPages(S){
     {type:"sec", text:"North Boiler Room", room:"305", qr:["COMP-EAST","BOILER-EAST"], ph:p},
     {type:"radio", key:`${p}compressor`, label:"Note which Compressor is running.", options:["Compressor 1","Compressor 2"], required:true, links: [{to:"compressors", label:"Readings", anchor: p==="s" ? "panel_cs" : "panel_ce"}]},
     {type:"check", key:`${p}c_boilers`, html:"Check the boilers", links: [{to:"boilers", label:"EAST", anchor:"panel_be"}]},
-    {type:"sec", text:"Sump Pumps", qr:["SUMP-408","SUMP-501","SUMP-500"], ph:p},
-    {type:"checkall", keys:[`${p}c_s408`,`${p}c_s404`,`${p}c_s401`,`${p}c_s501`,`${p}c_s500`]},
-    {type:"check", key:`${p}c_s408`, html:"408 Northeast Sludge pump room"},
+    {type:"sec", text:"Sump Pumps"},
+    {type:"checkall", keys:[`${p}c_s408`,`${p}c_s404`,`${p}c_s401`]},
+    {type:"check", key:`${p}c_s408`, html:"408 Northeast Sludge pump room", qr:"SUMP-408", ph:p},
     {type:"check", key:`${p}c_s404`, html:"404 Under Filter 7"},
     {type:"check", key:`${p}c_s401`, html:"401 Northeast Lower Highlift"},
-    {type:"check", key:`${p}c_s501`, html:"501 Lower washwater pump room"},
-    {type:"check", key:`${p}c_s500`, html:"500 Lower old washwater pump room"},
     {type:"sec", text:"Bottom Filter NTUs", loc:"Bottom Filter Galleries (403, 404, 409)", qr:["NTU-F1-3","NTU-F4-7","NTU-F8-11"], ph:p},
     {type:"links", links:[{to:"ntu", label:"Filter NTU Readings"}]},
     {type:"sec", text:"South Boilers", loc:"South Boiler Room (401)", qr:["BOILER-WEST"], ph:p},
     {type:"check", key:`${p}c_southboil`, html:"Check the South boilers", links:[{to:"boilers", label:"Readings", anchor:"panel_bw"}]},
+    {type:"check", key:`${p}c_lowraw`, html:"Check the Lower Raw Water Room"},
+    {type:"sec", text:"Washwater Pump Rooms", loc:"Sump pumps 501 and 500"},
+    {type:"check", key:`${p}c_s501`, html:"501 Lower washwater pump room", qr:"SUMP-501", ph:p},
+    {type:"check", key:`${p}c_s500`, html:"500 Lower old washwater pump room", qr:"SUMP-500", ph:p},
     {type:"sec", text:"Upper Raw Water Room", room:"303", qr:["RAW-WATER-UPPER"], ph:p},
     {type:"check", key:`${p}c_raw_walk`, html:"Walk through: pumps and equipment are running normally, no leaks."},
     {type:"check", key:`${p}c_raw_doors`, html:"Check that the doors are locked and pulled closed."},
-    {type:"sec", text:"Chemical Bulk Tank Area", room:"304", qr:["CHEM-DAY-LOWER"], ph:p},
+    {type:"sec", text:"Lower Chemical Bulk Tank Area", room:"304", qr:["CHEM-DAY-LOWER"], ph:p},
     {type:"check", key:`${p}c_chem`, html:"Observe and listen for the chemical feed pumps; Fluoride, Alum and Polymer"},
     {type:"sec", text:"Outside SHC Pump Room", room:"13", qr:["HYPO-PUMP"], ph:p},
     {type:"check", key:`${p}c_shcpumps`, html:"Check that the SHC pumps are running, there are no leaks and the set points match what's on the SCADA."},
@@ -539,7 +542,7 @@ function buildPages(S){
     ...roundRest("s", true),
   ]},
   { id:"ntu", tab:"Filter NTU", icon:"turb", detail:true, required:true, back:"start2", title:"Bottom Filter <b>NTU</b>", items:[
-    {type:"qrstrip", qr:["NTU-F1-3","NTU-F4-7","NTU-F8-11"]},
+    {type:"qrstrip", qr:["NTU-F1-3","NTU-F4-7","NTU-F8-11"], byRound:true},
     {type:"grid", key:"ntu", cols:["1st Round","2nd Round"], rows:filters, sameAs:true},
   ]},
   { id:"end1", tab:"2nd Round", title:"<b>2nd</b> Round", items:[
@@ -881,7 +884,8 @@ function renderItem(it){
   if (it.showIf && !it.showIf(draft.f)) return "";
   switch(it.type){
     case "sec": return `<h3 class="sec ${it.caps?"caps":""} ${it.qr?"hasqr":""}" ${it.qr?`id="q-${it.ph}-${it.qr[0]}"`:""}><span>${esc(it.text)} ${it.room?`<span class="room">(${esc(it.room)})</span>`:""}${it.loc?`<span class="loc">${esc(it.loc)}</span>`:""}</span>${it.qr?qrChips(it.qr, it.ph):""}</h3>${it.qr?it.qr.slice(1).map(id=>`<span id="q-${it.ph}-${id}"></span>`).join(""):""}`;
-    case "qrstrip": return `<div class="qrstrip" ${it.id?`id="${it.id}"`:""}><span class="qrlab">${QR_ICON} QR</span>${qrChips(it.qr)}</div>`;
+    case "qrstrip": { const ph = it.byRound ? currentRound() : null;
+      return `<div class="qrstrip" ${it.id?`id="${it.id}"`:""}><span class="qrlab">${QR_ICON} ${ph ? (ph==="e" ? "2nd Round" : "1st Round") : "QR"}</span>${qrChips(it.qr, ph)}</div>`; }
     case "qrlist": return renderQrList();
     case "date": return `<div class="field"><label>${it.label}</label><input type="date" class="ctl" data-k="${it.key}" value="${esc(val(it.key)||"")}"></div>`;
     case "select":
@@ -928,7 +932,8 @@ function renderItem(it){
       const dim = it.shift3 && val("shift")!=="3rd";
       const c = `<label class="check ${dim?"dim":""}"><input type="checkbox" data-k="${it.key}" ${val(it.key)?"checked":""}><span class="box"></span><span class="txt">${it.html}${it.shift3?` <span class="tag3">(3rd Shift)</span>`:""}${it.sub?`<span class="sub">${it.sub}</span>`:""}</span></label>`;
       const inp = it.input ? `<div class="inlinenum">${numInput(it.input.key,{min:it.input.min,max:it.input.max})}<span>${esc(it.input.unit)}</span></div>` : "";
-      return (it.links || it.input) ? `<div class="checkrow">${c}${inp}${linksHtml(it.links)}</div>` : c;
+      const qr = it.qr ? `<span id="q-${it.ph}-${it.qr}" class="rowqr">${qrChips([it.qr], it.ph)}</span>` : "";
+      return (it.links || it.input || it.qr) ? `<div class="checkrow">${c}${inp}${qr}${linksHtml(it.links)}</div>` : c;
     }
     case "radio": return `<div class="note">${esc(it.label)}</div><div class="checkrow" style="align-items:flex-start"><div class="radios" style="flex:1">${it.options.map(o=>`<button class="radio ${val(it.key)===o?"on":""}" data-radio="${it.key}" data-v="${esc(o)}">${esc(o)}</button>`).join("")}</div>${linksHtml(it.links)}</div>`;
     case "grid": {
@@ -1210,8 +1215,11 @@ function confirmBox(msg, okText, onOk){
   m.addEventListener("click", e=>{ if(e.target.dataset.ok!=null){ onOk(); m.remove(); } else if(e.target.dataset.x!=null || e.target===m) m.remove(); });
 }
 let returnTo = null;
-let returnY = null;
+let returnY = null, lastMain = LS.get("ncw2_lastmain", "start1");
+const END_PAGES = ["end1","end2","notes","review"];
+function currentRound(){ return END_PAGES.includes(returnTo) || END_PAGES.includes(lastMain) ? "e" : "s"; }
 function goPage(id, fromDetailLink){
+  if (!pageById(id).detail && ["start1","start2",...END_PAGES].includes(id)){ lastMain = id; LS.set("ncw2_lastmain", id); }
   if (fromDetailLink){ if (!pageById(pageId).detail) returnY = window.scrollY; returnTo = pageId; }
   pageId = id; LS.set("ncw2_page", pageId); view="form"; render();
 }
@@ -1333,8 +1341,8 @@ function matchQR(text){
   return null;
 }
 function scanPhase(id){
-  const endPages = ["end1","end2","notes","review"];
-  if (endPages.includes(pageId) || endPages.includes(returnTo)) return "e";
+  if (END_PAGES.includes(pageId) || END_PAGES.includes(returnTo)) return "e";
+  if (pageId === "ntu") return currentRound();
   return scansOf(id).some(x=>x.ph==="s") ? "e" : "s";
 }
 function scanTarget(q, ph){
