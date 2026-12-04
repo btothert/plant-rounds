@@ -792,14 +792,47 @@ function recalc(){
 const scansOf = id => ((draft.scans||{})[id]) || [];
 const fmtTime = iso => new Date(iso).toLocaleTimeString([], {hour:"numeric", minute:"2-digit"});
 const inMidnight = iso => MIDNIGHT_HOURS.includes(new Date(iso).getHours());
+/* ---------- Scan speed check: catches codes scanned faster than anyone could walk ---------- */
+const SAME_ROOM = [["COMP-EAST","BOILER-EAST"],["RAW-WATER-UPPER","ABBVIE-BADGER"],["NTU-F8-11","CITY-TOTALIZER"]];
+const NEIGHBORS = [["NTU-F1-3","NTU-F4-7","NTU-F8-11","CITY-TOTALIZER"],["SUMP-408","SUMP-501","SUMP-500"],["HYPO-PUMP","HYPO-TANK"],["ELEC-ROOM","DEHUM-WEST"],["DEHUM-EAST","BUBBLER"]];
+const WALK_SECS = 20;   // minimum seconds between two different areas of the plant
+function minGap(a, b){
+  if (SAME_ROOM.some(g=>g.includes(a)&&g.includes(b))) return 0;
+  if (NEIGHBORS.some(g=>g.includes(a)&&g.includes(b))) return 6;
+  return WALK_SECS;
+}
+function fastScans(){
+  const out = {};
+  ["s","e"].forEach(ph=>{
+    const all = [];
+    Object.entries(draft.scans||{}).forEach(([id,list])=>(list||[]).forEach(x=>{ if (x.ph===ph && x.m!=="manual") all.push({id, t:new Date(x.t).getTime()}); }));
+    all.sort((a,b)=>a.t-b.t);
+    for (let i=1;i<all.length;i++){
+      const p = all[i-1], c = all[i];
+      if (p.id===c.id) continue;
+      const secs = Math.round((c.t-p.t)/1000);
+      if (secs < minGap(p.id, c.id)) (out[c.id] ||= []).push({after:p.id, secs, ph});
+    }
+  });
+  return out;
+}
+const scanIssues = id => {
+  const sc = scansOf(id), list = [];
+  if (sc.some(x=>x.m==="photo")) list.push("scanned from a photo");
+  (fastScans()[id]||[]).forEach(f=>list.push(`scanned ${f.secs} s after ${QR[f.after] ? QR[f.after].name : f.after} — too fast to walk`));
+  return list;
+};
 function qrFlag(id){
   const sc = scansOf(id);
   if (sc.some(x=>x.m==="manual")) return true;
+  if (scanIssues(id).length) return true;
   if (QR[id] && QR[id].midnight && val("shift")==="3rd" && sc.length && !sc.some(x=>inMidnight(x.t))) return true;
   return false;
 }
 function qrSummary(id){
-  return scansOf(id).map(x=>fmtTime(x.t) + (x.ph==="s"?" 1st round":x.ph==="e"?" 2nd round":"") + (x.m==="manual"?" (manual)":"")).join(", ");
+  const fast = fastScans()[id] || [];
+  return scansOf(id).map(x=>fmtTime(x.t) + (x.ph==="s"?" 1st round":x.ph==="e"?" 2nd round":"") + (x.m==="manual"?" (manual)":x.m==="photo"?" (photo)":"")
+    + (fast.some(f=>f.ph===x.ph)?" (too fast)":"")).join(", ");
 }
 function recalcScans(){
   draft.scans ||= {};
@@ -1021,7 +1054,7 @@ function qrChips(ids, ph){
     const label = ids.length>1 || !ph ? `${esc(QR[id].short)} ` : "";
     if (!last) return `<button class="qrchip todo" data-scan="${id}">${QR_ICON}${label}Scan</button>`;
     const bad = qrFlag(id);
-    return `<span class="qrchip ${bad?"bad":"ok"}">✓ ${label}${fmtTime(last.t)}${last.m==="manual"?" manual":""}</span>`;
+    return `<span class="qrchip ${bad?"bad":"ok"}">✓ ${label}${fmtTime(last.t)}${last.m==="manual"?" manual":last.m==="photo"?" photo":""}${(fastScans()[id]||[]).some(f=>f.ph===last.ph)?" ⚠ too fast":""}</span>`;
   }).join("")}</span>`;
 }
 const qrNeeded = () => QR_ITEMS.filter(q=>q.rule==="round" || val("shift")==="3rd");
@@ -1033,7 +1066,9 @@ function renderQrList(){
     const sc = scansOf(q.id); const need = q.rule==="round" || third;
     const bad = sc.length && qrFlag(q.id);
     const status = sc.length ? `<span class="${bad?"bad":"okt"}">${esc(qrSummary(q.id))}</span>` : (need ? `<span class="miss">Not scanned</span>` : `<span class="muted">3rd shift only</span>`);
-    const note = q.midnight && third ? `<div class="hint">Midnight reading: scan between 11 PM and 1 AM${bad && !sc.some(x=>inMidnight(x.t))?" — <b style='color:var(--red)'>no scan in that window</b>":""}</div>` : "";
+    const iss = scanIssues(q.id);
+    const issNote = iss.length ? `<div class="hint" style="color:var(--amber)">⚠ ${esc(iss.join("; "))}</div>` : "";
+    const note = issNote + (q.midnight && third ? `<div class="hint">Midnight reading: scan between 11 PM and 1 AM${bad && !sc.some(x=>inMidnight(x.t))?" — <b style='color:var(--red)'>no scan in that window</b>":""}</div>` : "");
     return `<div class="qrrow ${need?"":"dim"}"><div class="qrname"><b>${esc(q.name)}</b><div class="muted" style="font-size:14px">${esc(q.loc)} · ${esc(q.id)}</div>${note}</div><div class="qrstat">${status}</div></div>`;
   };
   const done = QR_ITEMS.filter(q=>(q.rule==="round"||third) && scansOf(q.id).length).length;
@@ -1041,7 +1076,7 @@ function renderQrList(){
   return `<p style="margin-top:0"><b>${done} of ${total}</b> locations scanned. Tap <b>Scan</b> at the top of any page to scan a code.</p>
     <div class="btnrow" style="margin:0 0 12px"><button class="btn primary" data-scan="">${QR_ICON} Scan a code</button></div>
     ${QR_ITEMS.map(row).join("")}
-    <p class="hint">Scans marked <b>manual</b> were picked from the list instead of scanned, and are flagged for the supervisor.</p>`;
+    <p class="hint">Scans marked <b>manual</b> were picked from the list, <b>photo</b> came from a photo instead of the live camera, and <b>too fast</b> came quicker than anyone could walk between those locations. All three are flagged for the supervisor.</p>`;
 }
 function started_page(){ if (!hasData()) return "shift"; const p = pageById(pageId); return (p && !p.detail && !p.pf) ? pageId : "shift"; }
 function hasData(){
@@ -1375,7 +1410,7 @@ function recordScan(id, method){
   const ph = scanPhase(id);
   list.push({t:new Date().toISOString(), ph, m:method});
   recalc(); save();
-  toast(`✓ ${q.name} · ${fmtTime(list[list.length-1].t)}${method==="manual"?" (manual)":""}`);
+  toast(`✓ ${q.name} · ${fmtTime(list[list.length-1].t)}${method==="manual"?" (manual)":method==="photo"?" (from a photo — flagged)":""}`);
   goScan(q, ph);
 }
 function goScan(q, ph){
@@ -1392,7 +1427,7 @@ function openScanner(){
     <div class="vidwrap"><video playsinline muted autoplay></video><div class="aim"></div></div>
     <p class="scanmsg">Starting camera…</p>
     <div class="btnrow">
-      <label class="btn primary">📷 Take a photo of the code<input type="file" accept="image/*" capture="environment" hidden data-qrphoto></label>
+      <label class="btn primary">📷 Take a photo of the code (flagged)<input type="file" accept="image/*" capture="environment" hidden data-qrphoto></label>
       <button class="btn" data-manual>Choose from list</button>
       <button class="btn" data-close>Close</button>
     </div>
@@ -1556,11 +1591,13 @@ function roundPayload(r){
     type:"round", id:r.id, submitted:r.submitted,
     date:r.f.date||"", shift:r.f.shift||"", prevOp:r.f.prevOp||"", incOp:r.f.incOp||"",
     lake:r.f.lake_f||"", notes:r.f.notes||"",
-    flagged: allFields().filter(f=>!f.qr && isFlag(f, val(f.key))).map(f=>`${pageById(f.page).tab}: ${f.label} = ${val(f.key)}`),
+    flagged: allFields().filter(f=>!f.qr && isFlag(f, val(f.key))).map(f=>`${pageById(f.page).tab}: ${f.label} = ${val(f.key)}`)
+      .concat(QR_ITEMS.flatMap(q=>scanIssues(q.id).map(t=>`QR: ${q.name} ${t}`))),
     readings: allFields().filter(f=>!f.qr).map(f=>{ const v = val(f.key); return {label:`${pageById(f.page).tab}: ${f.label}`, v: f.check ? (v ? "Yes" : "") : (v ?? ""), flag: !!isFlag(f, v)}; }),
     scans: QR_ITEMS.map(q=>{
       const sc = scansOf(q.id), need = q.rule==="round" || r.f.shift==="3rd";
-      const status = !sc.length ? (need ? "missed" : "na") : sc.some(x=>x.m==="manual") ? "manual" : qrFlag(q.id) ? "late" : "ok";
+      const iss = scanIssues(q.id);
+      const status = !sc.length ? (need ? "missed" : "na") : sc.some(x=>x.m==="manual") ? "manual" : sc.some(x=>x.m==="photo") ? "photo" : iss.length ? "fast" : qrFlag(q.id) ? "late" : "ok";
       return {id:q.id, name:q.name, loc:q.loc, times:qrSummary(q.id), status};
     })
   }));
