@@ -198,7 +198,9 @@
   .pfbtn{border:2px solid var(--red);color:var(--red);background:var(--surface);border-radius:999px;padding:10px 24px;font-weight:700;font-size:19px}
   .pfbtn:active{background:var(--red-soft)}
   .links{display:flex;gap:8px;flex-wrap:wrap}
-  .linkwrap{display:inline-flex;flex-direction:column;align-items:center;gap:3px}
+  .linkwrap{position:relative;display:inline-flex}
+  .linkwrap .freq{position:absolute;top:100%;left:50%;transform:translateX(-50%);margin-top:3px}
+  .checkrow:has(.linkwrap){padding-bottom:16px}
   .freq{font-size:12px;font-weight:600;color:var(--muted);white-space:nowrap}
   .freq.ok{color:var(--green)}
   .pagenote{margin:-4px 0 12px}
@@ -361,7 +363,7 @@ document.documentElement.style.setProperty("--swoosh", `url(${IMG.swoosh})`);
    filters can also be changed in the app under Records › Settings.)
    ============================================================ */
 const DEFAULT_SETTINGS = {
-  operators: ["Gale Young Jr", "Michael Clayborn II", "Farhan Qureshi", "Tim Coleman", "Katherine Patton", "Channell Craft", "Catrina Evans", "Rob Freeman"],
+  operators: ["Gale Young Jr", "Michael Clayborn II", "Farhan Qureshi", "Tim Coleman", "Katherine Patton", "Channell Craft", "Catrina Evans", "Rob Freeman", "Robert Rivera"],
   ntuLimit: 0.30,
   freeMin: 1.5, freeMax: 2.5,
   oosFilters: [4, 10],
@@ -388,7 +390,7 @@ const QR_ITEMS = [
   {id:"DEHUM-EAST",     name:"East Dehumidifier",           loc:"Electrical/Dehumidifier Room (Room 124)",        short:"East DH", rule:"round", go:"dehum", anchor:"panel_dhe"},
   {id:"BUBBLER",        name:"Bubbler System",              loc:"Flocc & Filter 8-11 Gallery - upper level (Room 123)", short:"Bubbler", rule:"round", go:"core"},
   {id:"COMP-EAST",      name:"North Compressors",           loc:"North Boiler Room (Room 305)",                   short:"Compressors", rule:"round", go:"comp"},
-  {id:"BOILER-EAST",    name:"East Boilers",                loc:"East Boiler Room (Room 305)",                    short:"East Boilers", rule:"round", go:"boilers", anchor:"panel_be"},
+  {id:"BOILER-EAST",    name:"East Boilers",                loc:"East Boiler Room (Room 305)",                    short:"East Boilers", rule:"round", go:"compressors", anchor:"panel_be"},
   {id:"BOILER-WEST",    name:"West Boilers",                loc:"West Boiler Room (Room 401)",                    short:"West Boilers", rule:"round", go:"boilers", anchor:"panel_bw"},
   {id:"SUMP-408",       name:"Sump Pump 408",               loc:"Northeast Sludge Pump Room (408)",               short:"408", rule:"round", go:"rest"},
   {id:"SUMP-501",       name:"Sump Pump 501",               loc:"Lower Washwater Pump Room (501)",                short:"501", rule:"round", go:"rest"},
@@ -420,7 +422,7 @@ function buildPages(S){
     {key:`${p}_flocc`, label:"Flocc Level"}, {key:`${p}_storage`, label:"Storage Tank"}, {key:`${p}_intake`, label:"Intake Well"},
   ];
   const pumps = p => [1,2,3,4,5].map(n=>({key:`${p}_shc${n}`, label:`SHC Pump ${n}`}));
-  const bw = ["None", ...inService.map(n=>`Filter ${n}`)];
+  const bw = ["None", ...Array.from({length:11},(_,i)=>`Filter ${i+1}`)];   // OOS filters can still be backwashed
 
   // Shared round checklist (start "s_" / end "e_")
   const roundCore = (p) => [
@@ -431,17 +433,16 @@ function buildPages(S){
   ];
   const roundRest = (p, withLinks) => [
     {type:"sec", text:"North Boiler Room", room:"305", qr:["COMP-EAST","BOILER-EAST"], ph:p},
-    {type:"radio", key:`${p}compressor`, label:"Note which Compressor is running.", options:["Compressor 1","Compressor 2"], required:true, links: [{to:"compressors", label:"Readings", anchor: p==="s" ? "panel_cs" : "panel_ce", freq:"Twice per shift", done: p==="s" ? "cs_pressure" : "ce_pressure"}]},
-    {type:"check", key:`${p}c_boilers`, html:"Check the boilers", links: [{to:"boilers", label:"EAST", anchor:"panel_be", freq:"Once per shift", done:"be_b1t"}]},
+    {type:"check", key:`${p}c_comp`, html:"Compressors", links: [{to: p==="s" ? "compressors" : "comp2", label:"Readings", anchor: p==="s" ? "panel_cs" : "panel_ce", freq:"Twice per shift", done: p==="s" ? "cs_pressure" : "ce_pressure"}]},
+    {type:"check", key:`${p}c_boilers`, html:"Boilers", links: [{to:"compressors", label:"Readings", anchor:"panel_be", freq:"Once per shift", done:"be_b1t"}]},
     {type:"sec", text:"Sump Pumps"},
     {type:"checkall", keys:[`${p}c_s408`,`${p}c_s404`,`${p}c_s401`]},
     {type:"check", key:`${p}c_s408`, html:"408 Northeast Sludge pump room", qr:"SUMP-408", ph:p},
     {type:"check", key:`${p}c_s404`, html:"404 Under Filter 7"},
     {type:"check", key:`${p}c_s401`, html:"401 Northeast Lower Highlift"},
     {type:"sec", text:"Bottom Filter NTUs", loc:"Bottom Filter Galleries (403, 404, 409)", qr:["NTU-F1-3","NTU-F4-7","NTU-F8-11"], ph:p},
-    {type:"links", links:[{to:"ntu", label:"Filter NTU Readings"}]},
-    {type:"sec", text:"South Boilers", loc:"South Boiler Room (401)", qr:["BOILER-WEST"], ph:p},
-    {type:"check", key:`${p}c_southboil`, html:"Check the South boilers", links:[{to:"boilers", label:"Readings", anchor:"panel_bw", freq:"Once per shift", done:"bw_b1t"}]},
+    {type:"sec", text:"West Boilers", loc:"South Boiler Room (401)", qr:["BOILER-WEST"], ph:p},
+    {type:"check", key:`${p}c_southboil`, html:"Check the West boilers", links:[{to:"boilers", label:"Readings", anchor:"panel_bw", freq:"Once per shift", done:"bw_b1t"}]},
     {type:"sec", text:"Washwater Pump Rooms", loc:"Sump pumps 501 and 500"},
     {type:"check", key:`${p}c_s501`, html:"501 Lower washwater pump room", qr:"SUMP-501", ph:p},
     {type:"check", key:`${p}c_s500`, html:"500 Lower old washwater pump room", qr:"SUMP-500", ph:p},
@@ -603,15 +604,18 @@ function buildPages(S){
     dhBlock("dhw", "West Shop", "Room 105", "DEHUM-WEST"),
     dhBlock("dhe", "East DH1", "Room 124", "DEHUM-EAST"),
   ]},
-  { id:"compressors", tab:"Compressors", detail:true, required:true, back:"start2", title:"<b>North Compressors</b> (305)", items:[
-    {type:"alert", tone:"amber pagenote", html:"Compressor readings are recorded <b>twice per shift</b>: 1st Round and 2nd Round."},
-    compBlock("cs", "1st Round"),
-    compBlock("ce", "2nd Round"),
+  { id:"compressors", tab:"North Boiler Rm", detail:true, required:true, back:"start2", title:"<b>North Boiler Room</b> (305) · 1st Round", items:[
+    {type:"alert", tone:"amber pagenote", html:"Compressors are recorded <b>twice per shift</b> (2nd Round has its own page). East boilers are recorded <b>once per shift</b>."},
+    compBlock("cs", "Compressors · 1st Round"),
+    Object.assign(boilerBlock("be", "East Boilers", "305", "BOILER-EAST"), {optional:true}),
   ]},
-  { id:"boilers", tab:"Boilers", detail:true, back:"start2", title:"<b>Boilers</b>", items:[
-    {type:"alert", tone:"amber pagenote", html:"Boiler readings are recorded <b>once per shift</b>."},
-    boilerBlock("be", "East Boiler Room", "305", "BOILER-EAST"),
-    boilerBlock("bw", "West Boiler Room", "401", "BOILER-WEST"),
+  { id:"comp2", tab:"Compressors 2nd", detail:true, required:true, back:"end2", title:"<b>North Compressors</b> (305) · 2nd Round", items:[
+    {type:"alert", tone:"amber pagenote", html:"2nd Round compressor reading. The 1st Round reading is on the North Boiler Rm page."},
+    compBlock("ce", "Compressors · 2nd Round"),
+  ]},
+  { id:"boilers", tab:"West Boilers", detail:true, back:"start2", title:"<b>West Boilers</b>", items:[
+    {type:"alert", tone:"amber pagenote", html:"West boiler readings are recorded <b>once per shift</b>."},
+    boilerBlock("bw", "South Boiler Room", "401", "BOILER-WEST"),
   ]},
 
   /* ---------- Power failure checklist ---------- */
@@ -660,6 +664,12 @@ const LS = {
   set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); return true; }catch(e){ return false; } }
 };
 let settings = Object.assign({}, DEFAULT_SETTINGS, LS.get("ncw2_settings", {}));
+// one-time: add newly hired operators to iPads that already have a saved list
+[["ncw2_add_rivera","Robert Rivera"]].forEach(([flag,name])=>{
+  if (LS.get(flag, false)) return;
+  if (!settings.operators.includes(name)){ settings.operators = [...settings.operators, name]; LS.set("ncw2_settings", settings); }
+  LS.set(flag, true);
+});
 let PAGES = buildPages(settings);
 let records = LS.get("ncw2_records", []);
 // Rounds submitted before the daily report existed are marked "old" and only sent if asked.
@@ -710,7 +720,8 @@ const pageById = id => PAGES.find(p=>p.id===id) || PAGES[0];
 function fieldsOf(page){
   const out = [];
   const opt = page.detail ? true : null;
-  const push = (o) => o.key && out.push(Object.assign({page:page.id}, o, page.required ? {optional:!!o.computed || !!o.qrOpt || !!o.keepOpt} : opt!=null ? {optional:true} : {}));
+  let panelOpt = false;
+  const push = (o) => o.key && out.push(Object.assign({page:page.id}, o, page.required ? {optional:panelOpt || !!o.computed || !!o.qrOpt || !!o.keepOpt} : opt!=null ? {optional:true} : {}));
   const walk = (items) => items.forEach(it=>{
     if (it.type==="grid"){
       if (it.timeRow) it.cols.forEach((c,ci)=>push({key:`${it.key}_time_${ci}`, label:`Residual time ${c}`, optional: it.minFilled ? ci>=it.minFilled : true}));
@@ -722,7 +733,9 @@ function fieldsOf(page){
     } else if (it.type==="shift3"){
       it.items.forEach(x=>{ if (x.key) push({key:x.key, label:x.label, num:true, optional: val("shift")!=="3rd", keepOpt: val("shift")!=="3rd"}); });   // scan buttons have nothing to fill in
     } else if (it.type==="panel"){
+      const was = panelOpt; if (it.optional) panelOpt = true;
       walk(prefixItems(it.items, stripTags(it.title)+" – "));
+      panelOpt = was;
     } else if (["row","cols","stack"].includes(it.type)){
       walk(it.items);
     } else if (it.type==="overlay"){
@@ -1397,7 +1410,7 @@ function scanTarget(q, ph){
     round1: [ph==="s"?"start1":"end1", `q-${ph}-${q.id}`],
     core:   [ph==="s"?"start2":"end1", `q-${ph}-${q.id}`],
     rest:   [ph==="s"?"start2":"end2", `q-${ph}-${q.id}`],
-    comp:   ["compressors", ph==="s"?"panel_cs":"panel_ce"],
+    comp:   [ph==="s"?"compressors":"comp2", ph==="s"?"panel_cs":"panel_ce"],
   };
   return map[q.go] || [q.go, q.anchor||null];
 }
