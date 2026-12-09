@@ -199,6 +199,10 @@
   .pfbtn:active{background:var(--red-soft)}
   .links{display:flex;gap:8px;flex-wrap:wrap}
   .linkwrap{position:relative;display:inline-flex}
+  .tankrow{display:flex;gap:10px;align-items:flex-end}
+  .tankrow > .ctl, .tankrow > input{flex:1;min-width:0}
+  .deliv{display:flex;flex-direction:column;gap:3px;font-size:12px;font-weight:600;color:var(--muted);flex:0 0 auto}
+  .deliv input{width:168px}
   .linkwrap .freq{position:absolute;top:100%;left:50%;transform:translateX(-50%);margin-top:3px}
   .checkrow:has(.linkwrap){padding-bottom:16px}
   .freq{font-size:12px;font-weight:600;color:var(--muted);white-space:nowrap}
@@ -590,15 +594,15 @@ function buildPages(S){
   ]},
   { id:"chem", tab:"Chemical Tanks", detail:true, required:true, back:"scada", title:"<b>Chemical Tank Levels</b> on the SCADA", items:[
     {type:"alert", tone:"amber pagenote", html:"Chemical tank levels must be filled in <b>once per shift</b> before the round can be submitted."},
-    {type:"number", key:"ch_fl_bulk", label:"Fluoride <b>BULK</b> Tank", min:250, low:"LOW @ 250 Gals"},
+    {type:"number", key:"ch_fl_bulk", label:"Fluoride <b>BULK</b> Tank", min:250, low:"LOW @ 250 Gals", deliv:"ch_fl_deliv"},
     {type:"number", key:"ch_fl_day", label:"Fluoride <b>Day</b> Tank"},
-    {type:"number", key:"ch_po_bulk", label:"Polymer <b>BULK</b> Tank", min:500, low:"LOW @ 500 Gals"},
+    {type:"number", key:"ch_po_bulk", label:"Polymer <b>BULK</b> Tank", min:500, low:"LOW @ 500 Gals", deliv:"ch_po_deliv"},
     {type:"number", key:"ch_po_day", label:"Polymer <b>Day</b> Tank"},
-    {type:"number", key:"ch_al_bulk", label:"Alum <b>BULK</b> Tank", min:500, low:"LOW @ 500 Gals"},
+    {type:"number", key:"ch_al_bulk", label:"Alum <b>BULK</b> Tank", min:500, low:"LOW @ 500 Gals", deliv:"ch_al_deliv"},
     {type:"number", key:"ch_al_day", label:"Alum <b>Day</b> Tank"},
-    {type:"number", key:"ch_shc_b1", label:"SHC <b>BULK</b> Tank 1", min:1500, low:"LOW @ 1500 Gals"},
-    {type:"number", key:"ch_shc_b2", label:"SHC <b>BULK</b> Tank 2", min:1500, low:"LOW @ 1500 Gals"},
-    {type:"sum", key:"ch_shc_total", label:"<b>Total SHC</b>", of:["ch_shc_b1","ch_shc_b2"]},
+    {type:"number", key:"ch_shc_b1", label:"SHC <b>BULK</b> Tank 1"},
+    {type:"number", key:"ch_shc_b2", label:"SHC <b>BULK</b> Tank 2"},
+    {type:"sum", key:"ch_shc_total", label:"<b>Total SHC</b>", of:["ch_shc_b1","ch_shc_b2"], min:1500, low:"LOW @ 1500 Gals combined", deliv:"ch_shc_deliv"},
     {type:"number", key:"ch_shc_d1", label:"SHC <b>Day</b> Tank 1"},
     {type:"number", key:"ch_shc_d2", label:"SHC <b>Day</b> Tank 2"},
   ]},
@@ -752,8 +756,10 @@ function fieldsOf(page){
       push({key:it.key, label:stripTags(it.label), flagValue:it.flagValue, optional:!it.required && !page.pf, keepOpt: !!it.optional});
     } else if (it.type==="number" || it.type==="time"){
       push({key:it.key, label:stripTags(it.label), num:it.type==="number", min:it.min, max:it.max, optional: !page.detail && !page.pf ? false : true});
+      if (it.deliv) push({key:it.deliv, label:stripTags(it.label)+" expected delivery", keepOpt:true});
     } else if (it.type==="sum"){
       push({key:it.key, label:stripTags(it.label), num:true, min:it.min, optional:true, computed:true});
+      if (it.deliv) push({key:it.deliv, label:stripTags(it.label)+" expected delivery", keepOpt:true});
     } else if (it.type==="lake"){
       push({key:"lake_f", label:"Lake Michigan water temp (°F)", num:true, optional:true});
       push({key:"lake_src", label:"Lake temp source", optional:true});
@@ -959,8 +965,8 @@ function renderItem(it){
         return `<div class="field"><label>${it.label}</label><div><div class="seg ${small?"small":""}">${it.options.map(o=>`<button class="radio ${val(it.key)===o?"on":""}" data-radio="${it.key}" data-v="${esc(o)}">${esc(it.short ? it.short(o) : o)}</button>`).join("")}</div>${it.hint?`<div class="hint">${it.hint}</div>`:""}</div></div>`;
       }
       return `<div class="field ${it.danger?"danger":""}"><label${it.danger?' style="color:var(--red)"':""}>${it.label}</label><div>${selectHtml(it)}${it.hint?`<div class="hint">${it.hint}</div>`:""}</div></div>`;
-    case "number": return `<div class="field"><label>${it.label}</label><div>${numInput(it.key,{min:it.min,max:it.max})}${it.low?`<div class="low">(${esc(it.low)})</div>`:""}</div></div>`;
-    case "sum": return `<div class="field"><label>${it.label}</label><div>${numInput(it.key,{min:it.min, readonly:true, ph:"auto"})}<div class="low">(${esc(it.low)}) · adds Bulk Tank 1 + 2</div></div></div>`;
+    case "number": return `<div class="field"><label>${it.label}</label><div>${delivWrap(it, numInput(it.key,{min:it.min,max:it.max}))}${it.low?`<div class="low">(${esc(it.low)})</div>`:""}</div></div>`;
+    case "sum": return `<div class="field"><label>${it.label}</label><div>${delivWrap(it, numInput(it.key,{min:it.min, readonly:true, ph:"auto"}))}<div class="low">(${esc(it.low)}) · adds Bulk Tank 1 + 2</div></div></div>`;
     case "time": { const v = val(it.key)||"";
       return `<div class="field"><label>${it.label}</label><div class="timewrap"><input type="time" class="ctl" data-k="${it.key}" value="${esc(v)}"><button class="nowbtn" data-now="${it.key}">Now</button></div></div>`; }
     case "checkall": { const all = it.keys.every(k=>val(k));
@@ -1148,11 +1154,22 @@ function renderHome(){
     ${lastHtml}`;
   window.scrollTo({top:0});
 }
+function delivWrap(it, box){
+  if (!it.deliv) return box;
+  return `<div class="tankrow">${box}<label class="deliv"><span>Expected delivery</span><input type="date" class="ctl" data-k="${it.deliv}" value="${esc(val(it.deliv)||"")}"></label></div>`;
+}
+const fmtDay = d => { const t = new Date(d + "T12:00"); return isNaN(t) ? d : t.toLocaleDateString([], {month:"short", day:"numeric"}); };
 function renderReview(){
   const fs = allFields();
   const req = fs.filter(f=>!f.optional);
   const missing = req.filter(f=>!filled(f.key));
-  const flags = fs.filter(f=>isFlag(f, val(f.key)));
+  const allFlags = fs.filter(f=>isFlag(f, val(f.key)));
+  const lows = allFlags.filter(f=>f.page==="chem");
+  const flags = allFlags.filter(f=>f.page!=="chem");
+  const DELIV = {ch_fl_bulk:"ch_fl_deliv", ch_po_bulk:"ch_po_deliv", ch_al_bulk:"ch_al_deliv", ch_shc_total:"ch_shc_deliv"};
+  const lowHtml = lows.length ? `<h3 class="sec" style="color:var(--amber)">Low tank levels</h3><ul class="list">${lows.map(f=>{
+      const d = DELIV[f.key] && val(DELIV[f.key]);
+      return `<li data-page="chem"><span><b>${esc(f.label)}</b>: ${esc(val(f.key))} gal <span class="muted">(low @ ${f.min})</span> · ${d ? "delivery expected " + esc(fmtDay(d)) : "<i>no delivery date</i>"}</span><span class="go">Go →</span></li>`; }).join("")}</ul>` : "";
   const detailsDone = detailPages().filter(p=>pageStatus(p).started).map(p=>p.tab);
   const group = (arr, showVal) => {
     const by = {}; arr.forEach(f=>{ (by[f.page] ||= []).push(f); });
@@ -1165,6 +1182,7 @@ function renderReview(){
       <div data-page="qr" style="cursor:pointer"><b>${qrDone()}/${qrTotal()}</b><span>locations scanned ›</span></div>
     </div>
     ${flags.length?`<h3 class="sec" style="color:var(--red)">Flagged</h3><ul class="list">${group(flags,true)}</ul>`:""}
+    ${lowHtml}
     ${missing.length?`<h3 class="sec">Still missing</h3><ul class="list">${group(missing,false)}</ul>`:`<p style="color:var(--green);font-weight:600">Everything required is filled in.</p>`}
     <div class="btnrow"><button class="btn green" id="submitBtn">Submit round</button><button class="btn red" id="clearBtn">Clear form</button></div>`;
 }
