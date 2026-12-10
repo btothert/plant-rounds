@@ -392,7 +392,7 @@ const QR_ITEMS = [
   {id:"NTU-F8-11",      name:"NTUs for Filters 8-11",       loc:"Bottom Filter 8-11 Gallery - lower level (Room 409)", short:"Filters 8-11", rule:"round", go:"ntu"},
   {id:"ELEC-ROOM",      name:"Electrical Room",             loc:"Room 106",                                       short:"Room 106", rule:"round", go:"round1"},
   {id:"DEHUM-WEST",     name:"West Dehumidifier",           loc:"West Shop (Room 105)",                           short:"West DH", rule:"round", go:"dehum", anchor:"panel_dhw"},
-  {id:"DEHUM-EAST",     name:"East Dehumidifier",           loc:"Electrical/Dehumidifier Room (Room 124)",        short:"East DH", rule:"round", go:"dehum", anchor:"panel_dhe"},
+  {id:"DEHUM-EAST",     name:"East Dehumidifier",           loc:"Electrical/Dehumidifier Room (Room 124)",        short:"East DH", rule:"round", go:"dehum2", anchor:"panel_dhe"},
   {id:"BUBBLER",        name:"Bubbler System",              loc:"Flocc & Filter 8-11 Gallery - upper level (Room 123)", short:"Bubbler", rule:"round", go:"core"},
   {id:"COMP-EAST",      name:"North Compressors",           loc:"North Boiler Room (Room 305)",                   short:"Compressors", rule:"round", go:"comp"},
   {id:"BOILER-EAST",    name:"East Boilers",                loc:"East Boiler Room (Room 305)",                    short:"East Boilers", rule:"round", go:"compressors", anchor:"panel_be"},
@@ -437,9 +437,9 @@ function buildPages(S){
     {type:"check", key:`${p}c_bubbler`, html:"Check the PSI on the Bubbler System (Above 80psi)", input:{key:`${p}_bubbler_psi`, unit:"psi", min:80, label:"Bubbler PSI"}},
   ];
   const roundRest = (p, withLinks) => [
-    {type:"sec", text:"North Boiler Room", room:"305", qr:["COMP-EAST","BOILER-EAST"], ph:p},
-    {type:"check", key:`${p}c_comp`, html:"Compressors", links: [{to: p==="s" ? "compressors" : "comp2", label:"Readings", anchor: p==="s" ? "panel_cs" : "panel_ce", freq:"Twice per shift", done: p==="s" ? "cs_pressure" : "ce_pressure"}]},
-    {type:"check", key:`${p}c_boilers`, html:"Boilers", links: [{to:"compressors", label:"Readings", anchor:"panel_be", freq:"Once per shift", done:"be_b1t"}]},
+    {type:"sec", text:"North Boiler Room", room:"305"},
+    {type:"check", key:`${p}c_comp`, html:"Compressors", qr:"COMP-EAST", ph:p, links: [{to: p==="s" ? "compressors" : "comp2", label:"Readings", anchor: p==="s" ? "panel_cs" : "panel_ce", freq:"Twice per shift", done: p==="s" ? "cs_pressure" : "ce_pressure"}]},
+    {type:"check", key:`${p}c_boilers`, html:"Boilers", qr:"BOILER-EAST", ph:p, links: [{to:"compressors", label:"Readings", anchor:"panel_be", freq:"Once per shift", done:"be_b1t"}]},
     {type:"sec", text:"Sump Pumps"},
     {type:"checkall", keys:[`${p}c_s408`,`${p}c_s404`,`${p}c_s401`]},
     {type:"check", key:`${p}c_s408`, html:"408 Northeast Sludge pump room", qr:"SUMP-408", ph:p},
@@ -490,7 +490,7 @@ function buildPages(S){
   const dhBlock = (p, title, room, qr) => ({type:"panel", id:`panel_${p}`, qr:[qr], title:`${title} <span class="muted" style="font-weight:400">(${room})</span>`, items:[
     {type:"cols", items:[
       {type:"overlay", img:"dh", fs:5.6, labels:[{x:37,y:28,text:"Runtime Hrs",cls:"dark"}], fields:[
-        {x:25,y:44.5,w:30,h:8, item:{type:"number", key:`${p}_hrs`, label:"Runtime Hrs"}},
+        {x:25,y:44.5,w:30,h:8, item:{type:"number", key:`${p}_hrs`, label:"Runtime Hrs", digits:5}},
         {x:61,y:30.5,w:38,h:8, fs:5, item:{type:"select", key:`${p}_mode`, label:"Status", options:CHOICES.dehum}},
       ]},
       {type:"stack", items:[
@@ -549,7 +549,7 @@ function buildPages(S){
   { id:"start2", tab:"1st Cont.", title:"<b>1st</b> Round", tag:"continued", items:[
     ...roundCore("s"),
     {type:"sec", text:"East Dehumidifier", loc:"Electrical/Dehumidifier Room (124)", qr:["DEHUM-EAST"], ph:"s"},
-    {type:"check", key:"s_eastdh", html:"Check that the East dehumidifier is running", links:[{to:"dehum", label:"Readings", anchor:"panel_dhe", freq:"Once per shift", done:"dhe_hrs"}]},
+    {type:"check", key:"s_eastdh", html:"Check that the East dehumidifier is running", links:[{to:"dehum2", label:"Readings", anchor:"panel_dhe", freq:"Once per shift", done:"dhe_hrs"}]},
     ...roundRest("s", true),
   ]},
   { id:"ntu", tab:"Filter NTU", icon:"turb", detail:true, required:true, back:"start2", title:"Bottom Filter <b>NTU</b>", items:[
@@ -572,7 +572,7 @@ function buildPages(S){
   ]},
   { id:"end2", tab:"2nd Cont.", title:"<b>2nd</b> Round", tag:"continued", items:[
     {type:"sec", text:"East Dehumidifier", loc:"Electrical/Dehumidifier Room (124)", qr:["DEHUM-EAST"], ph:"e"},
-    {type:"check", key:"e_eastdh", html:"Check that the East dehumidifier is running", links:[{to:"dehum", label:"Readings", anchor:"panel_dhe", freq:"Once per shift", done:"dhe_hrs"}]},
+    {type:"check", key:"e_eastdh", html:"Check that the East dehumidifier is running", links:[{to:"dehum2", label:"Readings", anchor:"panel_dhe", freq:"Once per shift", done:"dhe_hrs"}]},
     ...roundRest("e", false),
   ]},
   { id:"notes", tab:"Notes", title:"<b>Note</b> any concerns", items:[
@@ -606,9 +606,12 @@ function buildPages(S){
     {type:"number", key:"ch_shc_d1", label:"SHC <b>Day</b> Tank 1"},
     {type:"number", key:"ch_shc_d2", label:"SHC <b>Day</b> Tank 2"},
   ]},
-  { id:"dehum", tab:"Dehumidifiers", detail:true, noOptTag:true, back:"start1", title:"Plant <b>Dehumidifiers</b>", items:[
-    {type:"alert", tone:"amber pagenote", html:"Dehumidifier readings are recorded <b>once per shift</b>."},
+  { id:"dehum", tab:"West Dehumidifier", detail:true, noOptTag:true, back:"start1", title:"<b>West Dehumidifier</b>", items:[
+    {type:"alert", tone:"amber pagenote", html:"Dehumidifier readings are recorded <b>once per shift</b>. Runtime Hrs is <b>5 digits</b>, no decimal."},
     dhBlock("dhw", "West Shop", "Room 105", "DEHUM-WEST"),
+  ]},
+  { id:"dehum2", tab:"East Dehumidifier", detail:true, noOptTag:true, back:"start2", title:"<b>East Dehumidifier</b>", items:[
+    {type:"alert", tone:"amber pagenote", html:"Dehumidifier readings are recorded <b>once per shift</b>. Runtime Hrs is <b>5 digits</b>, no decimal."},
     dhBlock("dhe", "East DH1", "Room 124", "DEHUM-EAST"),
   ]},
   { id:"compressors", tab:"North Boiler Rm", detail:true, required:true, back:"start2", title:"<b>North Boiler Room</b> (305) · 1st Round", items:[
@@ -755,7 +758,7 @@ function fieldsOf(page){
     } else if (["date","select"].includes(it.type)){
       push({key:it.key, label:stripTags(it.label), flagValue:it.flagValue, optional:!it.required && !page.pf, keepOpt: !!it.optional});
     } else if (it.type==="number" || it.type==="time"){
-      push({key:it.key, label:stripTags(it.label), num:it.type==="number", min:it.min, max:it.max, optional: !page.detail && !page.pf ? false : true});
+      push({key:it.key, label:stripTags(it.label), num:it.type==="number", min:it.min, max:it.max, digits:it.digits, optional: !page.detail && !page.pf ? false : true});
       if (it.deliv) push({key:it.deliv, label:stripTags(it.label)+" expected delivery", keepOpt:true});
     } else if (it.type==="sum"){
       push({key:it.key, label:stripTags(it.label), num:true, min:it.min, optional:true, computed:true});
@@ -788,6 +791,7 @@ function isFlag(fd, v){
   if (v==null || v==="") return false;
   if (fd.qr) return qrFlag(fd.qr);
   if (fd.flagValue) return v===fd.flagValue;
+  if (fd.digits) return !new RegExp("^\\d{" + fd.digits + "}$").test(String(v).trim());
   if (fd.num){ const n = parseFloat(v); if (isNaN(n)) return false;
     if (fd.min!=null && n<fd.min) return true; if (fd.max!=null && n>fd.max) return true; }
   return false;
@@ -989,8 +993,8 @@ function renderItem(it){
         const k = f.item.key, v = val(k) ?? "", lab = esc(stripTags(f.item.label));
         if (f.item.type==="select") return `<select class="octl" style="${pos(f)}" data-k="${k}" aria-label="${lab}"><option value="">—</option>${f.item.options.map(o=>`<option ${o===v?"selected":""}>${esc(o)}</option>`).join("")}</select>`;
         if (f.item.type==="time") return `<input type="time" class="octl" style="${pos(f)}" data-k="${k}" value="${esc(v)}" aria-label="${lab}">` + (f.now ? `<button class="onow" style="left:${f.x+f.w+1}%;top:${f.y}%;height:${f.h}%;width:9%" data-now="${k}">Now</button>` : "");
-        const bad = isFlag({num:true,min:f.item.min,max:f.item.max}, v);
-        return `<input class="octl ${bad?"flag":""}" style="${pos(f)}" inputmode="decimal" data-k="${k}" data-num="1" value="${esc(v)}" aria-label="${lab}" placeholder="—" autocomplete="off">`;
+        const bad = isFlag({num:true,min:f.item.min,max:f.item.max,digits:f.item.digits}, v);
+        return `<input class="octl ${bad?"flag":""}" style="${pos(f)}" inputmode="${f.item.digits?"numeric":"decimal"}" data-k="${k}" data-num="1" ${f.item.digits?`data-digits="${f.item.digits}"`:""} value="${esc(v)}" aria-label="${lab}" placeholder="—" autocomplete="off">`;
       };
       return `<div class="ov" style="--fs:calc(${it.fs||3.4}cqw * var(--cqf,1))"><img src="${IMG[it.img]}" alt="">${(it.labels||[]).map(l=>`<span class="olbl ${l.cls||""}" style="left:${l.x}%;top:${l.y}%">${esc(l.text)}</span>`).join("")}${it.fields.map(ctl).join("")}</div>`;
     }
@@ -1879,7 +1883,8 @@ document.addEventListener("input", e=>{
   if (e.target.dataset.num){
     v = v.replace(/[^\d.\-]/g,""); if (v!==e.target.value) e.target.value=v;
     const n = parseFloat(v), mn = e.target.dataset.min, mx = e.target.dataset.max;
-    const bad = v!=="" && !isNaN(n) && ((mn!=null && n<+mn) || (mx!=null && n>+mx));
+    const dg = e.target.dataset.digits;
+    const bad = v!=="" && (dg ? !new RegExp("^\\d{" + dg + "}$").test(v) : !isNaN(n) && ((mn!=null && n<+mn) || (mx!=null && n>+mx)));
     e.target.classList.toggle("flag", bad);
     e.target.classList.toggle("ok", v!=="" && !bad && (mn!=null||mx!=null));
   }
