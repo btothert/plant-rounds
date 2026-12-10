@@ -171,6 +171,11 @@
   .qrchip.ok{background:var(--green-soft);color:var(--green)}
   .qrchip.bad{background:var(--red-soft);color:var(--red)}
   .qrchip.todo{background:var(--surface);border-color:var(--pillb);color:var(--blue)}
+  .grprow td{padding-top:18px !important;border:0 !important}
+  .grprow .qrstrip{margin:0}
+  .lockbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:rgba(60,130,240,.14);color:inherit;border:1px solid rgba(60,130,240,.45);border-radius:12px;padding:10px 14px;margin:0 0 12px;font-weight:600}
+  .lockbar button{margin-left:auto}
+  .panel.locked input, .panel.locked select{opacity:.75}
   .qrstrip{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px;scroll-margin-top:150px}
   .qrlab{font-size:14px;font-weight:700;color:var(--muted)}
   h3.sec.hasqr{scroll-margin-top:150px}
@@ -387,9 +392,9 @@ const CHOICES = {
    midnight: true = on 3rd shift, needs a scan between 11 PM and 1 AM.
    ============================================================ */
 const QR_ITEMS = [
-  {id:"NTU-F1-3",       name:"NTUs for Filters 1-3",        loc:"Bottom Filter 1-3 Gallery (Room 403)",           short:"Filters 1-3", rule:"round", go:"ntu"},
-  {id:"NTU-F4-7",       name:"NTUs for Filters 4-7",        loc:"Bottom Filter 4-7 Gallery (Room 404)",           short:"Filters 4-7", rule:"round", go:"ntu"},
-  {id:"NTU-F8-11",      name:"NTUs for Filters 8-11",       loc:"Bottom Filter 8-11 Gallery - lower level (Room 409)", short:"Filters 8-11", rule:"round", go:"ntu"},
+  {id:"NTU-F1-3",       name:"NTUs for Filters 1-3",        loc:"Bottom Filter 1-3 Gallery (Room 403)",           short:"Filters 1-3", rule:"round", go:"ntu", anchor:"q-g-NTU-F1-3"},
+  {id:"NTU-F4-7",       name:"NTUs for Filters 4-7",        loc:"Bottom Filter 4-7 Gallery (Room 404)",           short:"Filters 4-7", rule:"round", go:"ntu", anchor:"q-g-NTU-F4-7"},
+  {id:"NTU-F8-11",      name:"NTUs for Filters 8-11",       loc:"Bottom Filter 8-11 Gallery - lower level (Room 409)", short:"Filters 8-11", rule:"round", go:"ntu", anchor:"q-g-NTU-F8-11"},
   {id:"ELEC-ROOM",      name:"Electrical Room",             loc:"Room 106",                                       short:"Room 106", rule:"round", go:"round1"},
   {id:"DEHUM-WEST",     name:"West Dehumidifier",           loc:"West Shop (Room 105)",                           short:"West DH", rule:"round", go:"dehum", anchor:"panel_dhw"},
   {id:"DEHUM-EAST",     name:"East Dehumidifier",           loc:"Electrical/Dehumidifier Room (Room 124)",        short:"East DH", rule:"round", go:"dehum2", anchor:"panel_dhe"},
@@ -431,7 +436,7 @@ function buildPages(S){
 
   // Shared round checklist (start "s_" / end "e_")
   const roundCore = (p) => [
-    {type:"sec", text:"Flocc & Filter 8-11 Gallery", room:"123", qr:["BUBBLER"], ph:p},
+    {type:"sec", text:"Flocc & Filter Gallery", room:"123", qr:["BUBBLER"], ph:p},
     {type:"check", key:`${p}c_rapidmix`, html:"Check to make sure the Rapid Mix motors are running, indicated by the lights outside."},
     {type:"check", key:`${p}c_vfd`, html:"Check to make sure Flocc Tank 1 &amp; 2 VFDs are running."},
     {type:"check", key:`${p}c_bubbler`, html:"Check the PSI on the Bubbler System (Above 80psi)", input:{key:`${p}_bubbler_psi`, unit:"psi", min:80, label:"Bubbler PSI"}},
@@ -445,7 +450,8 @@ function buildPages(S){
     {type:"check", key:`${p}c_s408`, html:"408 Northeast Sludge pump room", qr:"SUMP-408", ph:p},
     {type:"check", key:`${p}c_s404`, html:"404 Under Filter 7"},
     {type:"check", key:`${p}c_s401`, html:"401 Northeast Lower Highlift"},
-    {type:"sec", text:"Bottom Filter NTUs", loc:"Bottom Filter Galleries (403, 404, 409)", qr:["NTU-F1-3","NTU-F4-7","NTU-F8-11"], ph:p},
+    {type:"sec", text:"Bottom Filter NTUs", loc:"Bottom Filter Galleries (403, 404, 409)"},
+    {type:"links", links:[{to:"ntu", label:"Bottom Filter NTUs 1–11"}]},
     {type:"sec", text:"West Boilers", loc:"South Boiler Room (401)", qr:["BOILER-WEST"], ph:p},
     {type:"check", key:`${p}c_southboil`, html:"Check the West boilers", links:[{to:"boilers", label:"Readings", anchor:"panel_bw", freq:"Once per shift", done:"bw_b1t"}]},
     {type:"sec", text:"Washwater Pump Rooms", loc:"Sump pumps 501 and 500"},
@@ -553,8 +559,8 @@ function buildPages(S){
     ...roundRest("s", true),
   ]},
   { id:"ntu", tab:"Filter NTU", icon:"turb", detail:true, required:true, back:"start2", title:"Bottom Filter <b>NTU</b>", items:[
-    {type:"qrstrip", qr:["NTU-F1-3","NTU-F4-7","NTU-F8-11"], byRound:true},
-    {type:"grid", key:"ntu", cols:["1st Round","2nd Round"], rows:filters, sameAs:true},
+    {type:"grid", key:"ntu", cols:["1st Round","2nd Round"], rows:filters, sameAs:true,
+      groups:{f1:"NTU-F1-3", f4:"NTU-F4-7", f8:"NTU-F8-11"}},
   ]},
   { id:"end1", tab:"2nd Round", title:"<b>2nd</b> Round", items:[
     {type:"sec", text:"Operators office", room:"115"},
@@ -878,8 +884,32 @@ const esc = s => String(s??"").replace(/[&<>"]/g, c=>({"&":"&amp;","<":"&lt;",">
 const lastRec = () => records[0];
 const fmtDate = iso => iso ? new Date(iso+"T12:00").toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric",year:"numeric"}) : "";
 
+/* Once-per-shift equipment: after readings are entered and the operator leaves that page,
+   they lock for the rest of the round. The Settings PIN unlocks them. */
+const ONCE = {dhw:"West dehumidifier", dhe:"East dehumidifier", bw:"West boilers", be:"East boilers"};
+let lockPrev = null;
+function lockLeaving(pid){
+  const fs = allFields().filter(f=>f.page===pid);
+  Object.keys(ONCE).forEach(g=>{
+    draft.locked = draft.locked || {};
+    if (draft.locked[g]) return;
+    if (fs.some(f=>f.key.startsWith(g+"_") && filled(f.key))){ draft.locked[g] = new Date().toISOString(); save(); }
+  });
+}
+function applyLocks(){
+  Object.entries(draft.locked||{}).forEach(([g,t])=>{
+    const pan = document.getElementById("panel_"+g); if (!pan) return;
+    pan.classList.add("locked");
+    pan.querySelectorAll("input,select,textarea,button").forEach(el=>{ if (!el.closest("h4")) el.disabled = true; });
+    const bar = document.createElement("div"); bar.className = "lockbar";
+    bar.innerHTML = `🔒 Recorded at ${fmtTime(t)} · once per shift, locked <button class="sameall" data-unlock="${g}">Unlock</button>`;
+    const head = pan.querySelector("h4"); if (head) head.after(bar); else pan.prepend(bar);
+  });
+}
 function render(){
   recalc();
+  if (lockPrev && (view!=="form" || pageId!==lockPrev)) lockLeaving(lockPrev);
+  lockPrev = view==="form" ? pageId : null;
   $("#bottom").style.display = view==="form" ? "" : "none";
   $("#tabs").style.display = view==="form" ? "" : "none";
   $("#homeBtn").style.display = view==="home" ? "none" : "";
@@ -890,7 +920,7 @@ function render(){
   if (view==="records") return renderRecords();
   if (view==="record") return renderRecord();
   if (view==="settings") return renderSettings();
-  renderTabs(); renderPage(); renderPager();
+  renderTabs(); renderPage(); renderPager(); applyLocks();
 }
 function tabBtn(p){
   const st = pageStatus(p);
@@ -1018,6 +1048,8 @@ function renderItem(it){
           return `<td><input type="text" class="ctl t24" inputmode="numeric" maxlength="5" placeholder="--:--" data-k="${k}" data-t24="1" value="${esc(val(k)||"")}" autocomplete="off"><button class="nowbtn" data-now="${k}">Now</button></td>`}).join("")}</tr>`;
       }
       it.rows.forEach(r=>{
+        if (it.groups && it.groups[r.key]){ const qid = it.groups[r.key], ph = currentRound();
+          h += `<tr class="grprow"><td colspan="${it.cols.length+1}"><div class="qrstrip" id="q-g-${qid}"><span class="qrlab">${QR_ICON} ${esc(QR[qid].short)} · ${ph==="e" ? "2nd" : "1st"} Round</span>${qrChips([qid], ph)}</div></td></tr>`; }
         h += `<tr><td class="lbl">${esc(r.label)}${r.unit?`<small>${esc(r.unit)}</small>`:""}</td>${r.oos ? it.cols.map(()=>`<td class="oos">OOS</td>`).join("") : it.cols.map((c,ci)=>{
           const k = `${it.key}_${r.key}_${ci}`;
           if (it.sameAs && ci===1){
@@ -1955,6 +1987,8 @@ document.addEventListener("change", e=>{
   else { renderTabs(); renderPager(); }
 });
 document.addEventListener("click", e=>{
+  const ul = e.target.closest("[data-unlock]");
+  if (ul){ const g = ul.dataset.unlock; withPin(()=>{ if (draft.locked) delete draft.locked[g]; save(); render(); toast(ONCE[g] + " unlocked — it locks again when you leave the page"); }); return; }
   const t = e.target.closest("button,[data-page],[data-rec]"); if(!t) return;
   if (t.dataset.open){
     e.preventDefault(); const a = t.dataset.anchor; goPage(t.dataset.open, true);
