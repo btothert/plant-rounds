@@ -1720,6 +1720,30 @@ setTimeout(()=>sendRounds(false), 1500);
 setInterval(()=>sendRounds(false), 5*60*1000);
 window.addEventListener("online", ()=>setTimeout(()=>sendRounds(false), 1000));
 
+/* ---------- live progress: while a round is underway, a short update goes to the
+   private Live Rounds sheet every couple of minutes (only when something changed) ---------- */
+let liveLast = "", liveAt = 0;
+function livePayload(){
+  const req = allFields().filter(f=>!f.optional);
+  const miss = {};
+  req.filter(f=>!filled(f.key)).forEach(f=>{ const t = pageById(f.page).tab; miss[t] = (miss[t]||0) + 1; });
+  const base = roundPayload(draft);
+  return Object.assign(base, {type:"live", page: view==="form" ? pageById(pageId).tab : view,
+    reqDone: req.filter(f=>filled(f.key)).length, reqTotal: req.length, qrDone: qrDone(), qrTotal: qrTotal(),
+    missing: Object.entries(miss).map(([t,n])=>`${t}: ${n} left`),
+    readings: base.readings.filter(x=>x.v!=="" && x.v!=null)});
+}
+async function sendLive(){
+  const url = cleanLink(settings.lakeUrl);
+  if (!url || !navigator.onLine || !hasData()) return;
+  const sig = JSON.stringify([draft.id, draft.f, draft.scans]);
+  if (sig === liveLast || Date.now() - liveAt < 60e3) return;
+  liveAt = Date.now();
+  try { const res = await fetch(url, {method:"POST", body: JSON.stringify(livePayload())}); const d = await res.json(); if (d && d.ok) liveLast = sig; } catch(e){}
+}
+setInterval(sendLive, 2*60*1000);
+document.addEventListener("visibilitychange", ()=>{ if (!document.hidden) setTimeout(sendLive, 2000); });
+
 /* ============================================================
    TALK TO TYPE — tap a number box, then the blue mic, then say the number
    ============================================================ */
