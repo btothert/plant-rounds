@@ -232,7 +232,7 @@
   .thumb img{width:120px;height:90px;object-fit:cover;border-radius:10px;border:1px solid var(--line)}
   .thumb button{position:absolute;top:-8px;right:-8px;width:26px;height:26px;border-radius:50%;border:0;background:var(--ink);color:#fff;font-size:15px;line-height:26px;padding:0}
   .bottom{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--hdr);backdrop-filter:blur(12px);border-top:1px solid var(--line);padding:10px 16px calc(10px + env(safe-area-inset-bottom))}
-  .bottom{transition:transform .25s ease}
+  .bottom{transition:transform .2s ease}
   .bottom.hide{transform:translateY(110%)}
   .bottom-in{max-width:900px;margin:0 auto;display:flex;align-items:center;gap:12px}
   .navbtn{min-width:120px;min-height:48px;border-radius:12px;border:0;background:var(--chip);font-weight:600}
@@ -263,7 +263,7 @@
   .badge{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:2px 8px;margin-left:6px}
   .badge.r{background:var(--red-soft);color:var(--red)} .badge.g{background:var(--green-soft);color:var(--green)} .badge.a{background:var(--amber-soft);color:var(--amber)}
   .kv{display:grid;grid-template-columns:1fr auto;gap:2px 16px;font-size:15px}
-  .kv div:nth-child(odd){color:var(--muted)}
+  .kv .k{color:var(--muted)}
   .kv .bad{color:var(--red);font-weight:700}
   .kvsec{font-weight:700;margin:16px 0 6px;grid-column:1/-1;color:var(--ink)!important}
   .modal{position:fixed;inset:0;background:rgba(0,0,0,.35);display:grid;place-items:center;z-index:50;padding:20px}
@@ -1071,7 +1071,7 @@ function renderPage(){
     ${p.items.map(renderItem).join("")}
   </section>`;
   // Only jump to the top when moving to a different page; redraws on the same page keep the scroll position.
-  if (lastRenderedPage !== pageId || view !== "form"){ window.scrollTo({top:0}); lastY = 0; }
+  if (lastRenderedPage !== pageId || view !== "form"){ window.scrollTo({top:0}); lastY = 0; showBar(800); }
   else { window.scrollTo({top:keepY}); }
   lastRenderedPage = pageId; setTimeout(updateBar, 50);
   if (slideDir){ const c = document.querySelector("#main .card"); if (c) c.classList.add(slideDir>0 ? "slide-next" : "slide-prev"); slideDir = 0; }
@@ -1222,7 +1222,7 @@ function renderRecord(){
       if (!fs.length) return;
       h += `<div class="kvsec">${esc(p.tab)}</div>` + fs.map(f=>{
         let v = val(f.key); if (f.check) v = "✓";
-        return `<div>${esc(f.label)}</div><div class="${isFlag(f,val(f.key))?"bad":""}">${esc(v)}</div>`;
+        return `<div class="k">${esc(f.label)}</div><div class="${isFlag(f,val(f.key))?"bad":""}">${esc(v)}</div>`;
       }).join("");
     });
     return h;
@@ -1377,16 +1377,28 @@ document.getElementById("qrBtn").innerHTML = QR_ICON + "Scan";
 
 /* ---------- bottom bar: hidden mid-page, shown near the bottom or when scrolling up ---------- */
 let lastY = 0;
+// Steadier rules: it only hides after a real scroll down (80px), only comes back after a real scroll up (30px),
+// ignores the iPad's rubber-band bounce, never moves while a finger is on it, and stays put on Readings pages
+// and for a moment after changing pages.
+var barAcc = 0, barLock = 0, touchingBar = false;
+function showBar(ms){ const bar = document.getElementById("bottom"); if (bar) bar.classList.remove("hide"); barAcc = 0; if (ms) barLock = Date.now() + ms; }
 function updateBar(){
   const bar = document.getElementById("bottom"); if (!bar) return;
   const z = parseFloat(document.body.style.zoom) || 1;
-  const y = window.scrollY, docH = document.documentElement.scrollHeight * (CSS.supports("zoom","1") ? 1 : z);
-  const nearBottom = y + window.innerHeight >= docH - 160;
-  const noScroll = docH <= window.innerHeight + 40;
-  const up = y < lastY - 4;
-  bar.classList.toggle("hide", !(nearBottom || noScroll || up || y < 30));
-  lastY = y;
+  const docH = document.documentElement.scrollHeight * (CSS.supports("zoom","1") ? 1 : z);
+  const max = Math.max(0, docH - window.innerHeight);
+  const y = Math.min(Math.max(window.scrollY, 0), max);          // clamp: bounce past the top/bottom isn't scrolling
+  const d = y - lastY; lastY = y;
+  const p = view==="form" && pageById(pageId);
+  if ((p && p.detail) || touchingBar || Date.now() < barLock || max < 120 || y < 40 || y > max - 140){ showBar(); return; }
+  if ((d > 0) !== (barAcc > 0)) barAcc = 0;
+  barAcc += d;
+  if (barAcc > 80) bar.classList.add("hide");
+  else if (barAcc < -30) showBar();
 }
+document.addEventListener("touchstart", e=>{ if (e.target.closest("#bottom")){ touchingBar = true; showBar(); } }, {passive:true, capture:true});
+document.addEventListener("touchend", ()=>{ if (touchingBar) setTimeout(()=>{ touchingBar = false; }, 400); }, {passive:true, capture:true});
+document.addEventListener("touchcancel", ()=>{ touchingBar = false; }, {passive:true, capture:true});
 window.addEventListener("scroll", updateBar, {passive:true});
 window.addEventListener("resize", updateBar);
 
