@@ -687,6 +687,12 @@ let settings = Object.assign({}, DEFAULT_SETTINGS, LS.get("ncw2_settings", {}));
   LS.set(flag, true);
 });
 let PAGES = buildPages(settings);
+/* Which iPad (and which copy of the app on it) did this. Each copy keeps its own code,
+   so the home screen icon and Safari on the same iPad show up as different copies. */
+let copyId = LS.get("ncw2_copyId", "");
+if (!copyId){ copyId = Math.random().toString(36).slice(2, 6).toUpperCase(); LS.set("ncw2_copyId", copyId); }
+const isIcon = () => !!(window.navigator.standalone || (window.matchMedia && matchMedia("(display-mode: standalone)").matches));
+function deviceLabel(){ return `${(settings.ipadName||"").trim() || "Unnamed iPad"} · ${isIcon() ? "home screen icon" : "Safari"} · copy ${copyId}`; }
 let records = LS.get("ncw2_records", []);
 /* Saving merges with what's already stored, so a second copy of the app left open
    (another Safari tab, or the icon and Safari) can never wipe out a round saved by the other. */
@@ -703,6 +709,20 @@ function saveRecords(){
     .sort((a,b)=>String(b.submitted||"").localeCompare(String(a.submitted||"")));
   return LS.set("ncw2_records", records);
 }
+function logDeletion(r){
+  if (!r) return;
+  const q = LS.get("ncw2_delq", []) || [];
+  q.push({type:"deleted", id:r.id, date:r.f.date||"", shift:r.f.shift||"", op:r.f.incOp||"", submitted:r.submitted||"", device:deviceLabel(), at:new Date().toISOString()});
+  LS.set("ncw2_delq", q); setTimeout(sendDeletions, 1000);
+}
+async function sendDeletions(){
+  const url = cleanLink(settings.lakeUrl); const q = LS.get("ncw2_delq", []) || [];
+  if (!url || !navigator.onLine || !q.length) return;
+  const left = [];
+  for (const d of q){ try { const res = await fetch(url, {method:"POST", body: JSON.stringify(d)}); const j = await res.json(); if (!(j && j.ok)) left.push(d); } catch(e){ left.push(d); } }
+  LS.set("ncw2_delq", left);
+}
+setInterval(sendDeletions, 5*60*1000);
 function forgetRecord(id){
   const del = LS.get("ncw2_recdel", []) || []; if (!del.includes(id)) del.push(id);
   LS.set("ncw2_recdel", del.slice(-200));
@@ -1253,10 +1273,11 @@ function renderRecords(){
   const list = records.map(r=>{
     const n = recordFlags(r);
     return `<div class="rec" data-rec="${r.id}"><div class="t">${esc(fmtDate(r.f.date))} · ${esc(r.f.shift||"?")} shift ${n?`<span class="badge r">${n} flagged</span>`:`<span class="badge g">OK</span>`}<span class="badge ${withDraft(r, ()=>qrDone()===qrTotal())?"g":"r"}">QR ${withDraft(r, ()=>qrDone())}/${withDraft(r, ()=>qrTotal())}</span>${Object.keys(r.f).some(k=>/^pf/.test(k))?`<span class="badge r">⚡ power failure steps logged</span>`:""}${r.sent===true?`<span class="badge g">Sent ✓</span>`:r.sent===false?`<span class="badge a">Waiting to send</span>`:""}</div>
-      <div class="m">${esc(r.f.prevOp||"—")} → ${esc(r.f.incOp||"—")} · submitted ${new Date(r.submitted).toLocaleString([], {month:"short", day:"numeric", hour:"numeric", minute:"2-digit"})}</div></div>`;
+      <div class="m">${esc(r.f.prevOp||"—")} → ${esc(r.f.incOp||"—")} · submitted ${new Date(r.submitted).toLocaleString([], {month:"short", day:"numeric", hour:"numeric", minute:"2-digit"})}${r.device?` · ${esc(r.device)}`:""}</div></div>`;
   }).join("");
   $("#main").innerHTML = `<section class="card">
     <div class="page-title"><h2><b>Records</b></h2><span class="tag">${records.length} saved on this iPad</span></div>
+    <p class="hint" style="margin-top:-6px">This copy: <b>${esc(deviceLabel())}</b>${settings.ipadName ? "" : " — give this iPad a name in Settings"}</p>
     ${list || `<p class="muted">No submitted rounds yet. Submitted rounds will appear here.</p>`}
     ${sendStatus()}
     <div class="btnrow">
@@ -1293,6 +1314,7 @@ function renderRecord(){
 function renderSettings(){
   $("#main").innerHTML = `<section class="card">
     <div class="page-title"><h2><b>Settings</b></h2></div>
+    <div class="field"><label>iPad name</label><div><input class="ctl" id="setIpad" placeholder="e.g. Operator iPad 1" value="${esc(settings.ipadName||"")}" autocomplete="off"><div class="hint">Stamped on every round this iPad submits, so the Google Sheet shows which iPad sent it. This copy: ${esc(isIcon() ? "home screen icon" : "Safari")} · copy ${copyId}</div></div></div>
     <div class="field"><label>Operators</label><div><textarea class="ctl" id="setOps" style="min-height:150px">${esc(settings.operators.join("\n"))}</textarea><div class="hint">One name per line. Used in the operator dropdowns.</div></div></div>
     <div class="field"><label>Out-of-service filters</label><div><input class="ctl" id="setOos" value="${esc(settings.oosFilters.join(", "))}"><div class="hint">Filter numbers, separated by commas. These show as OOS on the NTU page.</div></div></div>
     <div class="field"><label>Google script link</label><div><input class="ctl" id="setLake" placeholder="https://script.google.com/macros/s/…/exec" value="${esc(settings.lakeUrl||"")}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"><button class="sameall" id="testLinkBtn" style="margin-top:8px">Test the link</button><div class="alert" id="linkTest" hidden style="margin-top:8px"></div><div class="hint">The web address of the Lake Temperature Google script (ends in /exec). It fills in the lake temperature and receives each submitted round for the daily report. Leave blank to work on this iPad only.</div></div></div>
@@ -1769,10 +1791,10 @@ function roundPayload(r){
   return withDraft(r, ()=>({
     type:"round", id:r.id, submitted:r.submitted,
     date:r.f.date||"", shift:r.f.shift||"", prevOp:r.f.prevOp||"", incOp:r.f.incOp||"",
-    lake:r.f.lake_f||"", notes:r.f.notes||"",
+    lake:r.f.lake_f||"", notes:r.f.notes||"", device:r.device||"",
     flagged: allFields().filter(f=>!f.qr && isFlag(f, val(f.key))).map(f=>`${pageById(f.page).tab}: ${f.label} = ${val(f.key)}`)
       .concat(QR_ITEMS.flatMap(q=>scanIssues(q.id).map(t=>`QR: ${q.name} ${t}`))),
-    readings: allFields().filter(f=>!f.qr).map(f=>{ const v = val(f.key); return {label:`${pageById(f.page).tab}: ${f.label}`, v: f.check ? (v ? "Yes" : "") : (v ?? ""), flag: !!isFlag(f, v)}; }),
+    readings: [{label:"Shift Info: iPad", v:r.device||"", flag:false}].concat(allFields().filter(f=>!f.qr).map(f=>{ const v = val(f.key); return {label:`${pageById(f.page).tab}: ${f.label}`, v: f.check ? (v ? "Yes" : "") : (v ?? ""), flag: !!isFlag(f, v)}; })),
     scans: QR_ITEMS.map(q=>{
       const sc = scansOf(q.id), need = q.rule==="round" || r.f.shift==="3rd";
       const iss = scanIssues(q.id);
@@ -1826,7 +1848,7 @@ function livePayload(){
   const miss = {};
   req.filter(f=>!filled(f.key)).forEach(f=>{ const t = pageById(f.page).tab; miss[t] = (miss[t]||0) + 1; });
   const base = roundPayload(draft);
-  return Object.assign(base, {type:"live", page: view==="form" ? pageById(pageId).tab : view,
+  return Object.assign(base, {type:"live", device: deviceLabel(), page: view==="form" ? pageById(pageId).tab : view,
     reqDone: req.filter(f=>filled(f.key)).length, reqTotal: req.length, qrDone: qrDone(), qrTotal: qrTotal(),
     missing: Object.entries(miss).map(([t,n])=>`${t}: ${n} left`),
     readings: base.readings.filter(x=>x.v!=="" && x.v!=null)});
@@ -2116,7 +2138,7 @@ document.addEventListener("click", e=>{
     case "copyJson": return copyText(JSON.stringify(records.map(r=>({...r, photos: r.photos.length})), null, 2));
     case "settingsBtn": return withPin(()=>{ view="settings"; render(); });
     case "backRecs": view = (view==="settings" && !openRecordId) ? "home" : "records"; return render();
-    case "delRec": return withPin(()=>confirmBox("Delete this record from this iPad?", "Delete", ()=>{ forgetRecord(openRecordId); saveRecords(); view="records"; render(); }));
+    case "delRec": return withPin(()=>confirmBox("Delete this record from this iPad?", "Delete", ()=>{ logDeletion(records.find(r=>r.id===openRecordId)); forgetRecord(openRecordId); saveRecords(); view="records"; render(); }));
     case "testLinkBtn": return testLink();
     case "saveSettings": { (async () => {
       const p1 = ($("#setPin").value||"").trim(), p2 = ($("#setPin2").value||"").trim();
@@ -2132,7 +2154,7 @@ document.addEventListener("click", e=>{
       settings = { operators: ops.length?ops:DEFAULT_SETTINGS.operators, oosFilters: oos, lakeUrl: cleanLink($("#setLake").value),
         ntuLimit: parseFloat($("#setNtu").value) || DEFAULT_SETTINGS.ntuLimit,
         freeMin: parseFloat($("#setMin").value) || DEFAULT_SETTINGS.freeMin,
-        freeMax: parseFloat($("#setMax").value) || DEFAULT_SETTINGS.freeMax, pinHash };
+        freeMax: parseFloat($("#setMax").value) || DEFAULT_SETTINGS.freeMax, pinHash, ipadName: ($("#setIpad").value||"").trim() };
       LS.set("ncw2_settings", settings); PAGES = buildPages(settings); pinUntil = 0;
       toast(p1 && pinHash ? "Settings saved — PIN set" : "Settings saved"); view="records"; render();
     })(); return; }
@@ -2142,7 +2164,7 @@ function submit(){
   const missing = allFields().filter(f=>!f.optional && !filled(f.key));
   const doIt = () => {
     recalc();
-    const rec = {...draft, submitted: new Date().toISOString(), sent: settings.lakeUrl ? false : "old"};
+    const rec = {...draft, submitted: new Date().toISOString(), device: deviceLabel(), sent: settings.lakeUrl ? false : "old"};
     records.unshift(rec);
     if (!saveRecords()) toast("Couldn’t save — storage full");
     draft = newDraft(); save(); pageId = "shift"; LS.set("ncw2_page", pageId);
