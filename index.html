@@ -398,7 +398,7 @@ const QR_ITEMS = [
   {id:"ELEC-ROOM",      name:"Electrical Room",             loc:"Room 106",                                       short:"Room 106", rule:"round", go:"round1"},
   {id:"DEHUM-WEST",     name:"West Dehumidifier",           loc:"West Shop (Room 105)",                           short:"West DH", rule:"round", go:"dehum", anchor:"panel_dhw"},
   {id:"DEHUM-EAST",     name:"East Dehumidifier",           loc:"Electrical/Dehumidifier Room (Room 124)",        short:"East DH", rule:"round", go:"dehum2", anchor:"panel_dhe"},
-  {id:"BUBBLER",        name:"Bubbler System",              loc:"Flocc & Filter 8-11 Gallery - upper level (Room 123)", short:"Bubbler", rule:"round", go:"core"},
+  {id:"BUBBLER",        name:"Bubbler System",              loc:"Flocc & Filter Gallery - upper level (Room 123)", short:"Bubbler", rule:"round", go:"core"},
   {id:"COMP-EAST",      name:"North Compressors",           loc:"North Boiler Room (Room 305)",                   short:"Compressors", rule:"round", go:"comp"},
   {id:"BOILER-EAST",    name:"East Boilers",                loc:"East Boiler Room (Room 305)",                    short:"East Boilers", rule:"round", go:"compressors", anchor:"panel_be"},
   {id:"BOILER-WEST",    name:"West Boilers",                loc:"West Boiler Room (Room 401)",                    short:"West Boilers", rule:"round", go:"boilers", anchor:"panel_bw"},
@@ -688,8 +688,31 @@ let settings = Object.assign({}, DEFAULT_SETTINGS, LS.get("ncw2_settings", {}));
 });
 let PAGES = buildPages(settings);
 let records = LS.get("ncw2_records", []);
+/* Saving merges with what's already stored, so a second copy of the app left open
+   (another Safari tab, or the icon and Safari) can never wipe out a round saved by the other. */
+function saveRecords(){
+  const disk = LS.get("ncw2_records", []) || [];
+  const del = new Set(LS.get("ncw2_recdel", []) || []);
+  const byId = new Map(records.map(r=>[r.id, r]));
+  disk.forEach(r=>{
+    const m = byId.get(r.id);
+    if (!m) byId.set(r.id, r);
+    else { if (r.sent===true) m.sent = true; if (r.sentReadings) m.sentReadings = true; }
+  });
+  records = [...byId.values()].filter(r=>!del.has(r.id))
+    .sort((a,b)=>String(b.submitted||"").localeCompare(String(a.submitted||"")));
+  return LS.set("ncw2_records", records);
+}
+function forgetRecord(id){
+  const del = LS.get("ncw2_recdel", []) || []; if (!del.includes(id)) del.push(id);
+  LS.set("ncw2_recdel", del.slice(-200));
+  records = records.filter(r=>r.id!==id);
+}
+// pick up rounds saved by another copy of the app whenever this one comes back to the front
+document.addEventListener("visibilitychange", ()=>{ if (!document.hidden){ saveRecords(); if (view==="records" || view==="home") render(); } });
+window.addEventListener("storage", e=>{ if (e.key==="ncw2_records"){ saveRecords(); if (view==="records" || view==="home") render(); } });
 // Rounds submitted before the daily report existed are marked "old" and only sent if asked.
-if (!LS.get("ncw2_sendInit", false)) { records.forEach(r=>{ if (r.sent===undefined) r.sent="old"; }); LS.set("ncw2_records", records); LS.set("ncw2_sendInit", true); }
+if (!LS.get("ncw2_sendInit", false)) { records.forEach(r=>{ if (r.sent===undefined) r.sent="old"; }); saveRecords(); LS.set("ncw2_sendInit", true); }
 let draft = LS.get("ncw2_draft", null) || newDraft();
 let view = "home";
 let pageId = LS.get("ncw2_page", "shift");
@@ -1740,7 +1763,7 @@ async function sendRounds(manual){
       try {
         const res = await fetch(url, {method:"POST", body: JSON.stringify(roundPayload(r))});
         const d = await res.json();
-        if (d && d.ok){ r.sent = true; r.sentReadings = true; sent++; LS.set("ncw2_records", records); }
+        if (d && d.ok){ r.sent = true; r.sentReadings = true; sent++; saveRecords(); }
         else break;
       } catch(e){ break; }
     }
@@ -2045,12 +2068,12 @@ document.addEventListener("click", e=>{
     case "clearBtn": return withPin(()=>confirmBox("Clear everything on this form and start over? This can't be undone.", "Clear form", ()=>{ draft=newDraft(); save(); goPage("shift"); }));
     case "copyCsv": return copyText(toCSV());
     case "sendNow": return sendRounds(true);
-    case "sendReadings": records.forEach(r=>{ if (r.sent===true && !r.sentReadings) r.sent=false; }); LS.set("ncw2_records", records); render(); return sendRounds(true);
-    case "sendOld": return confirmBox("Send the rounds that were submitted before the daily report was set up? They'll be added to the Rounds sheet.", "Send them", ()=>{ records.forEach(r=>{ if (r.sent==="old") r.sent=false; }); LS.set("ncw2_records", records); render(); sendRounds(true); });
+    case "sendReadings": records.forEach(r=>{ if (r.sent===true && !r.sentReadings) r.sent=false; }); saveRecords(); render(); return sendRounds(true);
+    case "sendOld": return confirmBox("Send the rounds that were submitted before the daily report was set up? They'll be added to the Rounds sheet.", "Send them", ()=>{ records.forEach(r=>{ if (r.sent==="old") r.sent=false; }); saveRecords(); render(); sendRounds(true); });
     case "copyJson": return copyText(JSON.stringify(records.map(r=>({...r, photos: r.photos.length})), null, 2));
     case "settingsBtn": return withPin(()=>{ view="settings"; render(); });
     case "backRecs": view = (view==="settings" && !openRecordId) ? "home" : "records"; return render();
-    case "delRec": return withPin(()=>confirmBox("Delete this record from this iPad?", "Delete", ()=>{ records = records.filter(r=>r.id!==openRecordId); LS.set("ncw2_records", records); view="records"; render(); }));
+    case "delRec": return withPin(()=>confirmBox("Delete this record from this iPad?", "Delete", ()=>{ forgetRecord(openRecordId); saveRecords(); view="records"; render(); }));
     case "testLinkBtn": return testLink();
     case "saveSettings": { (async () => {
       const p1 = ($("#setPin").value||"").trim(), p2 = ($("#setPin2").value||"").trim();
@@ -2078,7 +2101,7 @@ function submit(){
     recalc();
     const rec = {...draft, submitted: new Date().toISOString(), sent: settings.lakeUrl ? false : "old"};
     records.unshift(rec);
-    if (!LS.set("ncw2_records", records)) toast("Couldn’t save — storage full");
+    if (!saveRecords()) toast("Couldn’t save — storage full");
     draft = newDraft(); save(); pageId = "shift"; LS.set("ncw2_page", pageId);
     toast("Round submitted"); view="home"; render();
     setTimeout(()=>sendRounds(false), 300);
