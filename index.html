@@ -963,6 +963,8 @@ function render(){
   if (view==="records") return renderRecords();
   if (view==="record") return renderRecord();
   if (view==="settings") return renderSettings();
+  if (view==="shared") return renderShared();
+  if (view==="sharedRec") return renderSharedRec();
   renderTabs(); renderPage(); renderPager(); applyLocks();
 }
 function tabBtn(p){
@@ -1266,6 +1268,77 @@ function renderReview(){
     <div class="btnrow"><button class="btn green" id="submitBtn">Submit round</button><button class="btn red" id="clearBtn">Clear form</button></div>`;
 }
 
+/* ---------- Shared records: recent rounds from every iPad, read back from the Google Sheet.
+   Needs the shared password (set in the Google script). Nothing is kept on the iPad;
+   after 15 minutes the password is asked again. ---------- */
+let sharedPw = "", sharedUntil = 0, sharedData = null, sharedOpen = null;
+function sharedExpired(){ if (Date.now() > sharedUntil){ sharedPw = ""; sharedData = null; return true; } return false; }
+function askSharedPw(){
+  const m = document.createElement("div"); m.className = "modal";
+  m.innerHTML = `<div class="card"><p style="margin-top:0;font-size:18px;font-weight:700">🔒 Shared records password</p>
+    <input class="ctl" id="shPw" type="password" autocomplete="off" autocapitalize="off" style="width:100%;font-size:20px">
+    <p class="hint" id="shMsg" style="min-height:1.2em"></p>
+    <div class="btnrow" style="justify-content:flex-end"><button class="btn" data-x>Cancel</button><button class="btn primary" data-ok>Open</button></div></div>`;
+  document.body.appendChild(m);
+  const inp = m.querySelector("#shPw"), msg = m.querySelector("#shMsg"); setTimeout(()=>inp.focus(), 50);
+  const go = async () => {
+    const pw = inp.value; if (!pw) return;
+    msg.textContent = "Checking…";
+    const r = await loadShared(pw);
+    if (r === true){ m.remove(); view = "shared"; render(); }
+    else { msg.textContent = r; inp.select(); }
+  };
+  m.addEventListener("click", e=>{ if (e.target===m || e.target.closest("[data-x]")) m.remove(); if (e.target.closest("[data-ok]")) go(); });
+  inp.addEventListener("keydown", e=>{ if (e.key==="Enter") go(); });
+}
+async function loadShared(pw){
+  const url = cleanLink(settings.lakeUrl);
+  if (!url) return "Add the Google script link in Settings first.";
+  if (!navigator.onLine) return "Needs an internet connection.";
+  try {
+    const res = await fetch(url, {method:"POST", body: JSON.stringify({type:"shared", pw, days:21})});
+    const d = await res.json();
+    if (d && d.ok){ sharedPw = pw; sharedUntil = Date.now() + 15*60*1000; sharedData = d.rounds || []; return true; }
+    const e = d && d.error;
+    return e==="wrong" ? "Wrong password." : e==="locked" ? "Too many wrong tries. Wait 10 minutes." : e==="nopw" ? "No password has been set in the Google script yet." : "The Google script needs updating for shared records.";
+  } catch(err){ return "Couldn't reach the Google script."; }
+}
+function openShared(){ if (!sharedExpired() && sharedData){ view = "shared"; render(); } else askSharedPw(); }
+const flagCount = s => String(s||"").split(";").map(x=>x.trim()).filter(Boolean).length;
+function renderShared(){
+  if (sharedExpired()){ view = "records"; return render(); }
+  const list = sharedData.map(r=>{
+    const n = flagCount(r.flagged), mine = records.some(x=>x.id===r.id);
+    return `<div class="rec" data-shrec="${esc(r.id)}"><div class="t">${esc(fmtDate(r.date))} · ${esc(r.shift||"?")} shift ${n?`<span class="badge r">${n} flagged</span>`:`<span class="badge g">OK</span>`}${r.qr?`<span class="badge ${/^(\d+) of \1$/.test(r.qr)?"g":"r"}">QR ${esc(r.qr.replace(" of ","/"))}</span>`:""}${mine?`<span class="badge g">On this iPad</span>`:""}</div>
+      <div class="m">${esc(r.prevOp||"—")} → ${esc(r.incOp||"—")} · submitted ${new Date(r.submitted).toLocaleString([], {month:"short", day:"numeric", hour:"numeric", minute:"2-digit"})}${r.device?` · ${esc(r.device)}`:""}</div></div>`;
+  }).join("");
+  $("#main").innerHTML = `<section class="card">
+    <div class="page-title"><h2>🔒 <b>Shared records</b></h2><span class="tag">${sharedData.length} rounds · last 3 weeks · all iPads</span></div>
+    ${list || `<p class="muted">No rounds in the Google Sheet from the last 3 weeks.</p>`}
+    <div class="btnrow"><button class="btn" id="shBack">← Records on this iPad</button><button class="btn" id="shRefresh">↻ Refresh</button><button class="btn" id="shLock">🔒 Lock</button></div>
+    <p class="hint">Read from the Google Sheet. Nothing here is saved on this iPad, and it locks again after 15 minutes.</p>
+  </section>`;
+}
+function renderSharedRec(){
+  if (sharedExpired()){ view = "records"; return render(); }
+  const r = (sharedData||[]).find(x=>x.id===sharedOpen); if (!r){ view = "shared"; return render(); }
+  let body = "", sec = "";
+  r.readings.forEach(x=>{
+    const i = x.label.indexOf(": "), tab = i>0 ? x.label.slice(0,i) : "Readings", lab = i>0 ? x.label.slice(i+2) : x.label;
+    if (tab !== sec){ sec = tab; body += `<div class="kvsec">${esc(tab)}</div>`; }
+    body += `<div class="k">${esc(lab)}</div><div class="${x.flag?"bad":""}">${esc(x.v==="Yes"?"✓":x.v)}</div>`;
+  });
+  const scans = r.scans.length ? `<div class="kvsec">QR scans · ${esc(r.qr||"")}</div>` + r.scans.map(x=>`<div class="k">${esc(x.name)}</div><div class="${/Not scanned/.test(x.times)?"bad":""}">${esc(x.times)}</div>`).join("") : "";
+  $("#main").innerHTML = `<section class="card">
+    <div class="page-title"><h2>${esc(fmtDate(r.date))} · <b>${esc(r.shift||"?")} shift</b></h2><span class="tag">${esc(r.incOp||"")}</span></div>
+    <p class="hint" style="margin-top:-6px">Submitted ${new Date(r.submitted).toLocaleString([], {weekday:"short", month:"short", day:"numeric", hour:"numeric", minute:"2-digit"})}${r.device?` · ${esc(r.device)}`:""}</p>
+    ${r.flagged?`<div class="alert red" style="margin-top:8px"><b>Flagged:</b> ${esc(r.flagged)}</div>`:""}
+    ${r.notes?`<div class="kvsec" style="margin-top:12px">Notes</div><p style="white-space:pre-wrap;margin:0">${esc(r.notes)}</p>`:""}
+    <div class="kv">${body}${scans}</div>
+    <div class="btnrow"><button class="btn" id="shRecBack">← Shared records</button></div>
+  </section>`;
+}
+
 /* ---------- Records ---------- */
 function withDraft(r, fn){ const saved = draft; draft = r; try { return fn(); } finally { draft = saved; } }
 function recordFlags(r){ return withDraft(r, ()=>allFields().filter(f=>isFlag(f, val(f.key))).length); }
@@ -1285,6 +1358,7 @@ function renderRecords(){
       <button class="btn" id="copyJson" ${records.length?"":"disabled"}>Copy all as JSON</button>
       <button class="btn" id="settingsBtn">Settings</button>
     </div>
+    <div class="btnrow" style="margin-top:6px"><button class="btn primary" id="sharedBtn">🔒 Shared records · all iPads</button></div>
     <p class="hint">Records are kept in this browser on this iPad. With the Google script link set in Settings, each submitted round is also sent to the Rounds Google Sheet and the daily report email.</p>
     <textarea class="copybox" id="copyOut" readonly hidden></textarea>
   </section>`;
@@ -2077,6 +2151,8 @@ document.addEventListener("change", e=>{
 document.addEventListener("click", e=>{
   const ul = e.target.closest("[data-unlock]");
   if (ul){ const g = ul.dataset.unlock; withPin(()=>{ if (draft.locked) delete draft.locked[g]; save(); render(); toast(ONCE[g] + " unlocked — it locks again when you leave the page"); }); return; }
+  const sh = e.target.closest("[data-shrec]");
+  if (sh){ sharedOpen = sh.dataset.shrec; view = "sharedRec"; window.scrollTo({top:0}); return render(); }
   const t = e.target.closest("button,[data-page],[data-rec]"); if(!t) return;
   if (t.dataset.open){
     e.preventDefault(); const a = t.dataset.anchor; goPage(t.dataset.open, true);
@@ -2132,6 +2208,11 @@ document.addEventListener("click", e=>{
     case "submitBtn": return submit();
     case "clearBtn": return withPin(()=>confirmBox("Clear everything on this form and start over? This can't be undone.", "Clear form", ()=>{ draft=newDraft(); save(); goPage("shift"); }));
     case "copyCsv": return copyText(toCSV());
+    case "sharedBtn": return openShared();
+    case "shBack": view = "records"; return render();
+    case "shRecBack": view = "shared"; return render();
+    case "shLock": sharedPw = ""; sharedData = null; sharedUntil = 0; view = "records"; toast("Shared records locked"); return render();
+    case "shRefresh": (async()=>{ const r = await loadShared(sharedPw); if (r !== true){ toast(r); sharedData = null; view = "records"; } render(); })(); return;
     case "sendNow": return sendRounds(true);
     case "sendReadings": records.forEach(r=>{ if (r.sent===true && !r.sentReadings) r.sent=false; }); saveRecords(); render(); return sendRounds(true);
     case "sendOld": return confirmBox("Send the rounds that were submitted before the daily report was set up? They'll be added to the Rounds sheet.", "Send them", ()=>{ records.forEach(r=>{ if (r.sent==="old") r.sent=false; }); saveRecords(); render(); sendRounds(true); });
