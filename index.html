@@ -1537,7 +1537,46 @@ function scanTarget(q, ph){
   };
   return map[q.go] || [q.go, q.anchor||null];
 }
-function recordScan(id, method){
+/* ---------- scan photos: the frame the camera saw when it read the tag ---------- */
+const PhotoDB = (()=>{
+  let dbp = null;
+  const open = () => dbp || (dbp = new Promise((res, rej)=>{ const r = indexedDB.open("ncw2_photos", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("p", {keyPath:"key"}); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }));
+  const tx = async (mode, fn) => { const db = await open(); return new Promise((res, rej)=>{ const t = db.transaction("p", mode); const req = fn(t.objectStore("p"));
+    t.oncomplete = () => res(req && "result" in req ? req.result : undefined); t.onerror = () => rej(t.error); }); };
+  return { put: o => tx("readwrite", st => st.put(o)), all: () => tx("readonly", st => st.getAll()), del: k => tx("readwrite", st => st.delete(k)) };
+})();
+function snapPhoto(src, w, h){
+  try {
+    const s = Math.min(1, 800 / Math.max(w, h)); const c = document.createElement("canvas");
+    c.width = Math.round(w*s); c.height = Math.round(h*s); c.getContext("2d").drawImage(src, 0, 0, c.width, c.height);
+    return c.toDataURL("image/jpeg", 0.6);
+  } catch(e){ return null; }
+}
+let photoBusy = false;
+async function sendPhotos(){
+  const url = cleanLink(settings.lakeUrl);
+  if (!url || !navigator.onLine || photoBusy) return;
+  photoBusy = true;
+  try {
+    const all = (await PhotoDB.all()) || []; let n = 0;
+    for (const p of all){
+      if (Date.now() - new Date(p.t).getTime() > 14*864e5){ await PhotoDB.del(p.key); continue; }
+      if (n++ >= 12) break;
+      const r = records.find(x=>x.id===p.round) || (draft.id===p.round ? draft : null);
+      const f = (r && r.f) || {};
+      const q = QR[p.qr] || {name:p.qr, loc:""};
+      const body = {type:"photo", key:p.key, round:p.round, qr:p.qr, name:q.name, loc:q.loc, ph:p.ph, t:p.t, m:p.m,
+        date:f.date||p.date||"", shift:f.shift||p.shift||"", op:f.incOp||p.op||"", data:p.data};
+      try { const res = await fetch(url, {method:"POST", body: JSON.stringify(body)}); const d = await res.json(); if (d && d.ok) await PhotoDB.del(p.key); else break; }
+      catch(e){ break; }
+    }
+  } catch(e){}
+  photoBusy = false;
+}
+setInterval(sendPhotos, 3*60*1000);
+window.addEventListener("online", ()=>setTimeout(sendPhotos, 4000));
+function recordScan(id, method, photo){
   const q = QR[id]; if (!q) return;
   draft.scans ||= {};
   const list = draft.scans[id] ||= [];
@@ -1545,6 +1584,9 @@ function recordScan(id, method){
   if (last && Date.now() - new Date(last.t).getTime() < 60000 && method!=="manual"){ toast(`${q.name} was already scanned just now`); return goScan(q, last.ph); }
   const ph = scanPhase(id);
   list.push({t:new Date().toISOString(), ph, m:method});
+  if (photo){ const e = list[list.length-1]; e.pic = 1;
+    PhotoDB.put({key:`${draft.id}|${id}|${e.t}`, round:draft.id, qr:id, ph, t:e.t, m:method, data:photo, date:val("date")||"", shift:val("shift")||"", op:val("incOp")||""})
+      .then(()=>setTimeout(sendPhotos, 5000)).catch(()=>{}); }
   recalc(); save();
   toast(`✓ ${q.name} · ${fmtTime(list[list.length-1].t)}${method==="manual"?" (manual)":method==="photo"?" (from a photo — flagged)":""}`);
   goScan(q, ph);
@@ -1562,6 +1604,7 @@ function openScanner(){
     <h3>${QR_ICON}Scan a location code</h3>
     <div class="vidwrap"><video playsinline muted autoplay></video><div class="aim"></div></div>
     <p class="scanmsg">Starting camera…</p>
+    <p class="hint" style="margin:-4px 0 10px">📷 A photo of the tag is saved with each scan.</p>
     <div class="btnrow">
       <label class="btn primary">📷 Take a photo of the code (flagged)<input type="file" accept="image/*" capture="environment" hidden data-qrphoto></label>
       <button class="btn" data-manual>Choose from list</button>
@@ -1573,10 +1616,10 @@ function openScanner(){
   const video = m.querySelector("video"), msg = m.querySelector(".scanmsg"), wrap = m.querySelector(".vidwrap");
   const cv = document.createElement("canvas");
   const close = () => { alive = false; if (stream) stream.getTracks().forEach(t=>t.stop()); m.remove(); };
-  const found = (text, method) => {
+  const found = (text, method, photo) => {
     const id = matchQR(text);
     if (!id){ msg.textContent = "That code isn't one of the plant's location codes."; return false; }
-    close(); recordScan(id, method); return true;
+    close(); recordScan(id, method, photo); return true;
   };
   const noCamera = (why) => { wrap.hidden = true; msg.innerHTML = why + " Tap <b>Take a photo of the code</b> instead."; };
   m.addEventListener("click", e=>{
@@ -1595,7 +1638,7 @@ function openScanner(){
         const s = Math.min(1, max/Math.max(img.width, img.height));
         cv.width = Math.round(img.width*s); cv.height = Math.round(img.height*s);
         cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
-        try { const t = await decodeCanvas(cv); if (t){ if (!found(t, "photo")) return; return; } }
+        try { const t = await decodeCanvas(cv); if (t){ if (!found(t, "photo", snapPhoto(img, img.width, img.height))) return; return; } }
         catch(err){ msg.textContent = "Couldn't load the QR reader. Check the internet connection and try again."; return; }
       }
       msg.textContent = "No QR code found in that photo. Get closer, hold steady and try again.";
@@ -1616,7 +1659,7 @@ function openScanner(){
         const s = Math.min(1, 720/Math.max(video.videoWidth, video.videoHeight));
         cv.width = Math.round(video.videoWidth*s); cv.height = Math.round(video.videoHeight*s);
         cv.getContext("2d", {willReadFrequently:true}).drawImage(video, 0, 0, cv.width, cv.height);
-        try { const t = await decodeCanvas(cv); if (t && found(t, "camera")) return; } catch(e){}
+        try { const t = await decodeCanvas(cv); if (t && found(t, "camera", snapPhoto(video, video.videoWidth, video.videoHeight))) return; } catch(e){}
         busy = false;
       }
       setTimeout(tick, 180);
