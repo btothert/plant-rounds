@@ -204,10 +204,10 @@
   .pfbtn:active{background:var(--red-soft)}
   .links{display:flex;gap:8px;flex-wrap:wrap}
   .linkwrap{position:relative;display:inline-flex}
-  .tankrow{display:flex;gap:10px;align-items:flex-end}
-  .tankrow > .ctl, .tankrow > input{flex:1;min-width:0}
-  .deliv{display:flex;flex-direction:column;gap:3px;font-size:12px;font-weight:600;color:var(--muted);flex:0 0 auto}
-  .deliv input{width:168px}
+  .kv .lowv{color:var(--amber,#b26a00);font-weight:700}
+  .delivrow{display:flex;gap:8px;margin-top:8px}
+  .delivrow select{flex:0 0 44%;min-width:0;font-size:15px!important;padding-left:10px!important;padding-right:30px!important;background-position:right 8px center!important}
+  .delivrow input{flex:1 1 56%;min-width:0;font-size:15px!important;padding-left:10px!important;padding-right:8px!important}
   .linkwrap .freq{position:absolute;top:100%;left:50%;transform:translateX(-50%);margin-top:3px}
   .checkrow:has(.linkwrap){padding-bottom:16px}
   .freq{font-size:12px;font-weight:600;color:var(--muted);white-space:nowrap}
@@ -313,7 +313,7 @@
   .bigbar i{display:block;height:100%;background:var(--green);border-radius:6px}
   .chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
   .chips span{background:var(--chip);color:var(--chipink);border-radius:999px;padding:5px 12px;font-size:14px;font-weight:700}
-  .chips span.r{background:var(--red-soft);color:var(--red)} .chips span.g{background:var(--green-soft);color:var(--green)}
+  .chips span.r{background:var(--red-soft);color:var(--red)} .chips span.g{background:var(--green-soft);color:var(--green)} .chips span.a{background:var(--amber-soft,#fff3cd);color:var(--amber,#9a6200)}
   .bigbtn{width:100%;min-height:58px;border:0;border-radius:14px;background:var(--blue);color:#fff;font-size:19px;font-weight:800}
   .bigbtn.ghost{background:var(--chip);color:var(--ink);font-size:16px;min-height:48px;margin-top:10px}
   .tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px}
@@ -746,6 +746,8 @@ function newDraft(){
   const f = { date: todayISO() };
   f.day = dayOf(f.date);
   if (last && last.f.incOp) f.prevOp = last.f.incOp;
+  // delivery dates carry over from the last round until someone changes them
+  if (last) ["ch_fl_deliv","ch_po_deliv","ch_al_deliv","ch_shc_deliv"].forEach(k=>{ if (last.f[k]){ f[k] = last.f[k]; f[k+"_type"] = last.f[k+"_type"] || "Last delivered"; } });
   const lk = LS.get("ncw2_lake", null);
   if (lk && lk.ok){ f.lake_f = String(lk.f); f.lake_auto = "1"; }
   const wx = LS.get("ncw2_wx", null);
@@ -808,10 +810,10 @@ function fieldsOf(page){
       push({key:it.key, label:stripTags(it.label), flagValue:it.flagValue, optional:!it.required && !page.pf, keepOpt: !!it.optional});
     } else if (it.type==="number" || it.type==="time"){
       push({key:it.key, label:stripTags(it.label), num:it.type==="number", min:it.min, max:it.max, digits:it.digits, optional: !page.detail && !page.pf ? false : true});
-      if (it.deliv) push({key:it.deliv, label:stripTags(it.label)+" expected delivery", keepOpt:true});
+      if (it.deliv){ push({key:it.deliv+"_type", label:stripTags(it.label)+" delivery type", keepOpt:true}); push({key:it.deliv, label:stripTags(it.label)+" delivery date", keepOpt:true}); }
     } else if (it.type==="sum"){
       push({key:it.key, label:stripTags(it.label), num:true, min:it.min, optional:true, computed:true});
-      if (it.deliv) push({key:it.deliv, label:stripTags(it.label)+" expected delivery", keepOpt:true});
+      if (it.deliv){ push({key:it.deliv+"_type", label:stripTags(it.label)+" delivery type", keepOpt:true}); push({key:it.deliv, label:stripTags(it.label)+" delivery date", keepOpt:true}); }
     } else if (it.type==="lake"){
       push({key:"lake_f", label:"Lake Michigan water temp (°F)", num:true, optional:true});
       push({key:"lake_src", label:"Lake temp source", optional:true});
@@ -1202,13 +1204,13 @@ function renderHome(){
   const started = hasData();
   const req = allFields().filter(x=>!x.optional);
   const pct = req.length ? Math.round(req.filter(x=>filled(x.key)).length / req.length * 100) : 0;
-  const flags = allFields().filter(x=>isFlag(x, val(x.key))).length;
+  const flags = allFields().filter(x=>!isTankLow(x) && isFlag(x, val(x.key))).length;
   const f = draft.f;
   const last = records[0];
-  const lastHtml = last ? (()=>{ const n = recordFlags(last); const q = withDraft(last, ()=>`${qrDone()}/${qrTotal()}`);
+  const lastHtml = last ? (()=>{ const n = recordFlags(last), lo = recordLows(last), pc = recordPct(last); const q = withDraft(last, ()=>`${qrDone()}/${qrTotal()}`);
     return `<section class="card"><div class="lastrow"><div><b>Last round</b><div class="roundmeta" style="margin:2px 0 0">${esc(fmtDate(last.f.date))} · ${esc(last.f.shift||"?")} shift · ${esc(last.f.incOp||"—")}</div></div>
       <button class="btn" data-rec="${last.id}">View</button></div>
-      <div class="chips" style="margin:10px 0 0"><span class="${n?"r":"g"}">${n?n+" flagged":"No flags"}</span><span>QR ${q}</span></div></section>`; })() : "";
+      <div class="chips" style="margin:10px 0 0"><span class="${pc>=100?"g":"a"}">${pc>=100?"✓ 100% complete":pc+"% complete"}</span><span class="${n?"r":"g"}">${n?n+" flagged":"No flags"}</span><span>QR ${q}</span>${lo?`<span class="a">${lo} low tank${lo>1?"s":""}</span>`:""}</div></section>`; })() : "";
   $("#main").innerHTML = `
     <section class="card roundcard">
       <div class="homebanner"><img src="${IMG.logoW}" alt="City of North Chicago Water Department"></div>
@@ -1235,10 +1237,14 @@ function renderHome(){
     ${lastHtml}`;
   window.scrollTo({top:0});
 }
+const DELIV_TYPES = ["Last delivered", "Expected delivery"];
 function delivWrap(it, box){
   if (!it.deliv) return box;
-  return `<div class="tankrow">${box}<label class="deliv"><span>Expected delivery</span><input type="date" class="ctl" data-k="${it.deliv}" value="${esc(val(it.deliv)||"")}"></label></div>`;
+  const tk = it.deliv + "_type", tv = val(tk) || "Last delivered";
+  return `${box}<div class="delivrow"><select class="ctl" data-k="${tk}">${DELIV_TYPES.map(o=>`<option value="${o}" ${o===tv?"selected":""}>${o==="Last delivered"?"Delivered":"Expected"}</option>`).join("")}</select><input type="date" class="ctl" data-k="${it.deliv}" value="${esc(val(it.deliv)||"")}"></div>`;
 }
+const delivText = (bulkKey) => { const DK = {ch_fl_bulk:"ch_fl_deliv", ch_po_bulk:"ch_po_deliv", ch_al_bulk:"ch_al_deliv", ch_shc_total:"ch_shc_deliv"}[bulkKey];
+  const d = DK && val(DK); return d ? `${(val(DK+"_type")||"Last delivered").toLowerCase()} ${fmtDay(d)}` : ""; };
 const fmtDay = d => { const t = new Date(d + "T12:00"); return isNaN(t) ? d : t.toLocaleDateString([], {month:"short", day:"numeric"}); };
 function renderReview(){
   const fs = allFields();
@@ -1248,9 +1254,9 @@ function renderReview(){
   const lows = allFlags.filter(f=>f.page==="chem");
   const flags = allFlags.filter(f=>f.page!=="chem");
   const DELIV = {ch_fl_bulk:"ch_fl_deliv", ch_po_bulk:"ch_po_deliv", ch_al_bulk:"ch_al_deliv", ch_shc_total:"ch_shc_deliv"};
-  const lowHtml = lows.length ? `<h3 class="sec" style="color:var(--amber)">Low tank levels</h3><ul class="list">${lows.map(f=>{
-      const d = DELIV[f.key] && val(DELIV[f.key]);
-      return `<li data-page="chem"><span><b>${esc(f.label)}</b>: ${esc(val(f.key))} gal <span class="muted">(low @ ${f.min})</span> · ${d ? "delivery expected " + esc(fmtDay(d)) : "<i>no delivery date</i>"}</span><span class="go">Go →</span></li>`; }).join("")}</ul>` : "";
+  const lowHtml = lows.length ? `<h3 class="sec" style="color:var(--amber)">Low tank levels <span class="muted" style="font-weight:500;font-size:14px">· for management, not counted as a flag</span></h3><ul class="list">${lows.map(f=>{
+      const d = delivText(f.key);
+      return `<li data-page="chem"><span><b>${esc(f.label)}</b>: ${esc(val(f.key))} gal <span class="muted">(low @ ${f.min})</span> · ${d ? esc(d) : "<i>no delivery date</i>"}</span><span class="go">Go →</span></li>`; }).join("")}</ul>` : "";
   const detailsDone = detailPages().filter(p=>pageStatus(p).started).map(p=>p.tab);
   const group = (arr, showVal) => {
     const by = {}; arr.forEach(f=>{ (by[f.page] ||= []).push(f); });
@@ -1304,7 +1310,7 @@ async function loadShared(pw){
   } catch(err){ return "Couldn't reach the Google script."; }
 }
 function openShared(){ if (!sharedExpired() && sharedData){ view = "shared"; render(); } else askSharedPw(); }
-const flagCount = s => String(s||"").split(";").map(x=>x.trim()).filter(Boolean).length;
+const flagCount = s => String(s||"").split(";").map(x=>x.trim()).filter(x=>x && !/^Chemical Tanks:/.test(x)).length;  // older rounds listed low tanks as flags
 function renderShared(){
   if (sharedExpired()){ view = "records"; return render(); }
   const list = sharedData.map(r=>{
@@ -1326,13 +1332,14 @@ function renderSharedRec(){
   r.readings.forEach(x=>{
     const i = x.label.indexOf(": "), tab = i>0 ? x.label.slice(0,i) : "Readings", lab = i>0 ? x.label.slice(i+2) : x.label;
     if (tab !== sec){ sec = tab; body += `<div class="kvsec">${esc(tab)}</div>`; }
-    body += `<div class="k">${esc(lab)}</div><div class="${x.flag?"bad":""}">${esc(x.v==="Yes"?"✓":x.v)}</div>`;
+    body += `<div class="k">${esc(lab)}</div><div class="${x.flag==="low"?"lowv":x.flag?"bad":""}">${esc(x.v==="Yes"?"✓":x.v)}</div>`;
   });
   const scans = r.scans.length ? `<div class="kvsec">QR scans · ${esc(r.qr||"")}</div>` + r.scans.map(x=>`<div class="k">${esc(x.name)}</div><div class="${/Not scanned/.test(x.times)?"bad":""}">${esc(x.times)}</div>`).join("") : "";
   $("#main").innerHTML = `<section class="card">
     <div class="page-title"><h2>${esc(fmtDate(r.date))} · <b>${esc(r.shift||"?")} shift</b></h2><span class="tag">${esc(r.incOp||"")}</span></div>
     <p class="hint" style="margin-top:-6px">Submitted ${new Date(r.submitted).toLocaleString([], {weekday:"short", month:"short", day:"numeric", hour:"numeric", minute:"2-digit"})}${r.device?` · ${esc(r.device)}`:""}</p>
     ${r.flagged?`<div class="alert red" style="margin-top:8px"><b>Flagged:</b> ${esc(r.flagged)}</div>`:""}
+    ${r.lowTanks?`<div class="alert amber" style="margin-top:8px"><b>Low tank levels:</b> ${esc(r.lowTanks)}</div>`:""}
     ${r.notes?`<div class="kvsec" style="margin-top:12px">Notes</div><p style="white-space:pre-wrap;margin:0">${esc(r.notes)}</p>`:""}
     <div class="kv">${body}${scans}</div>
     <div class="btnrow"><button class="btn" id="shRecBack">← Shared records</button></div>
@@ -1341,11 +1348,16 @@ function renderSharedRec(){
 
 /* ---------- Records ---------- */
 function withDraft(r, fn){ const saved = draft; draft = r; try { return fn(); } finally { draft = saved; } }
-function recordFlags(r){ return withDraft(r, ()=>allFields().filter(f=>isFlag(f, val(f.key))).length); }
+const isTankLow = f => f.page==="chem";
+function recordFlags(r){ return withDraft(r, ()=>allFields().filter(f=>!isTankLow(f) && isFlag(f, val(f.key))).length); }
+function recordLows(r){ return withDraft(r, ()=>allFields().filter(f=>isTankLow(f) && isFlag(f, val(f.key))).length); }
+function recordPct(r){ return withDraft(r, ()=>{ const req = allFields().filter(x=>!x.optional); return req.length ? Math.round(req.filter(x=>filled(x.key)).length / req.length * 100) : 100; }); }
+const pctChip = p => `<span class="badge ${p>=100?"g":"a"}">${p>=100?"✓ 100% complete":p+"% complete"}</span>`;
 function renderRecords(){
   const list = records.map(r=>{
     const n = recordFlags(r);
-    return `<div class="rec" data-rec="${r.id}"><div class="t">${esc(fmtDate(r.f.date))} · ${esc(r.f.shift||"?")} shift ${n?`<span class="badge r">${n} flagged</span>`:`<span class="badge g">OK</span>`}<span class="badge ${withDraft(r, ()=>qrDone()===qrTotal())?"g":"r"}">QR ${withDraft(r, ()=>qrDone())}/${withDraft(r, ()=>qrTotal())}</span>${Object.keys(r.f).some(k=>/^pf/.test(k))?`<span class="badge r">⚡ power failure steps logged</span>`:""}${r.sent===true?`<span class="badge g">Sent ✓</span>`:r.sent===false?`<span class="badge a">Waiting to send</span>`:""}</div>
+    const lo = recordLows(r);
+    return `<div class="rec" data-rec="${r.id}"><div class="t">${esc(fmtDate(r.f.date))} · ${esc(r.f.shift||"?")} shift ${pctChip(recordPct(r))}${n?`<span class="badge r">${n} flagged</span>`:""}${lo?`<span class="badge a">${lo} low tank${lo>1?"s":""}</span>`:""}<span class="badge ${withDraft(r, ()=>qrDone()===qrTotal())?"g":"r"}">QR ${withDraft(r, ()=>qrDone())}/${withDraft(r, ()=>qrTotal())}</span>${Object.keys(r.f).some(k=>/^pf/.test(k))?`<span class="badge r">⚡ power failure steps logged</span>`:""}${r.sent===true?`<span class="badge g">Sent ✓</span>`:r.sent===false?`<span class="badge a">Waiting to send</span>`:""}</div>
       <div class="m">${esc(r.f.prevOp||"—")} → ${esc(r.f.incOp||"—")} · submitted ${new Date(r.submitted).toLocaleString([], {month:"short", day:"numeric", hour:"numeric", minute:"2-digit"})}${r.device?` · ${esc(r.device)}`:""}</div></div>`;
   }).join("");
   $("#main").innerHTML = `<section class="card">
@@ -1372,7 +1384,7 @@ function renderRecord(){
       if (!fs.length) return;
       h += `<div class="kvsec">${esc(p.tab)}</div>` + fs.map(f=>{
         let v = val(f.key); if (f.check) v = "✓";
-        return `<div class="k">${esc(f.label)}</div><div class="${isFlag(f,val(f.key))?"bad":""}">${esc(v)}</div>`;
+        return `<div class="k">${esc(f.label)}</div><div class="${isFlag(f,val(f.key))?(isTankLow(f)?"lowv":"bad"):""}">${esc(v)}</div>`;
       }).join("");
     });
     return h;
@@ -1866,9 +1878,10 @@ function roundPayload(r){
     type:"round", id:r.id, submitted:r.submitted,
     date:r.f.date||"", shift:r.f.shift||"", prevOp:r.f.prevOp||"", incOp:r.f.incOp||"",
     lake:r.f.lake_f||"", notes:r.f.notes||"", device:r.device||"",
-    flagged: allFields().filter(f=>!f.qr && isFlag(f, val(f.key))).map(f=>`${pageById(f.page).tab}: ${f.label} = ${val(f.key)}`)
+    flagged: allFields().filter(f=>!f.qr && !isTankLow(f) && isFlag(f, val(f.key))).map(f=>`${pageById(f.page).tab}: ${f.label} = ${val(f.key)}`),
+    lowTanks: allFields().filter(f=>isTankLow(f) && isFlag(f, val(f.key))).map(f=>{ const d = delivText(f.key); return `${f.label} = ${val(f.key)} (low @ ${f.min})${d?" · "+d:""}`; })
       .concat(QR_ITEMS.flatMap(q=>scanIssues(q.id).map(t=>`QR: ${q.name} ${t}`))),
-    readings: [{label:"Shift Info: iPad", v:r.device||"", flag:false}].concat(allFields().filter(f=>!f.qr).map(f=>{ const v = val(f.key); return {label:`${pageById(f.page).tab}: ${f.label}`, v: f.check ? (v ? "Yes" : "") : (v ?? ""), flag: !!isFlag(f, v)}; })),
+    readings: [{label:"Shift Info: iPad", v:r.device||"", flag:false}].concat(allFields().filter(f=>!f.qr).map(f=>{ const v = val(f.key); return {label:`${pageById(f.page).tab}: ${f.label}`, v: f.check ? (v ? "Yes" : "") : (v ?? ""), flag: isFlag(f, v) ? (isTankLow(f) ? "low" : true) : false}; })),
     scans: QR_ITEMS.map(q=>{
       const sc = scansOf(q.id), need = q.rule==="round" || r.f.shift==="3rd";
       const iss = scanIssues(q.id);
