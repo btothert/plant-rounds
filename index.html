@@ -205,6 +205,11 @@
   .links{display:flex;gap:8px;flex-wrap:wrap}
   .linkwrap{position:relative;display:inline-flex}
   .kv .lowv{color:var(--amber,#b26a00);font-weight:700}
+  .ackbox{margin:0 0 14px}
+  .ackrow{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-top:1px solid rgba(0,0,0,.08)}
+  .ackrow:first-of-type{margin-top:8px}
+  .ackbtn{padding:8px 14px!important;font-size:15px!important;white-space:nowrap}
+  .acknote{color:var(--green);font-weight:600}
   .oosrow{display:flex;gap:8px;align-items:center;min-width:0}
   .oosrow .ctl{flex:1;min-width:0}
   .oosbtn{flex:0 0 auto;border:1.5px solid var(--line);background:var(--card);color:var(--sub);border-radius:10px;padding:8px 10px;font-weight:700;font-size:14px}
@@ -1162,6 +1167,7 @@ function renderPage(){
   const back = backTo ? `<button class="backlink" data-back="1">‹ Back to ${esc(pageById(backTo).tab)}</button>` : "";
   $("#main").innerHTML = `<section class="card">${back}
     <div class="page-title"><div class="tt"><h2>${p.title}</h2>${p.tag?`<div class="tag" style="text-align:left;margin-top:2px">${p.tag}</div>`:""}${p.pf?`<div class="tag red" style="text-align:left;margin-top:2px">Use when a power failure happens</div>`:""}</div>${p.icon==="none" ? "" : p.icon ? `<img class="ticon ${p.icon}" src="${IMG[p.icon]}" alt="">` : `<img class="ticon logo lgL" src="${IMG.logo}" alt="North Chicago"><img class="ticon logo lgD" src="${IMG.logoW}" alt="North Chicago">`}</div>
+    ${(()=>{ const list = fieldsOf(p).filter(f=>ackable(f) && isFlag(f, val(f.key))); return list.length ? `<div class="alert amber ackbox"><b>Out of range on this page.</b> Tap "I saw it" so management knows you caught it — you can add what you did. Acknowledged readings don't count against you.${ackRows(list)}</div>` : ""; })()}
     ${p.items.map(renderItem).join("")}
   </section>`;
   // Only jump to the top when moving to a different page; redraws on the same page keep the scroll position.
@@ -1219,7 +1225,7 @@ function renderHome(){
   const started = hasData();
   const req = allFields().filter(x=>!x.optional);
   const pct = req.length ? Math.round(req.filter(x=>filled(x.key)).length / req.length * 100) : 0;
-  const flags = allFields().filter(x=>!isTankLow(x) && isFlag(x, val(x.key))).length;
+  const flags = allFields().filter(isOpFlag).length;
   const f = draft.f;
   const last = records[0];
   const lastHtml = last ? (()=>{ const n = recordFlags(last), lo = recordLows(last), pc = recordPct(last); const q = withDraft(last, ()=>`${qrDone()}/${qrTotal()}`);
@@ -1267,7 +1273,8 @@ function renderReview(){
   const missing = req.filter(f=>!filled(f.key));
   const allFlags = fs.filter(f=>isFlag(f, val(f.key)));
   const lows = allFlags.filter(f=>f.page==="chem");
-  const flags = allFlags.filter(f=>f.page!=="chem");
+  const flags = allFlags.filter(f=>f.page!=="chem" && !acked(f));
+  const ackList = allFlags.filter(f=>ackable(f));
   const DELIV = {ch_fl_bulk:"ch_fl_deliv", ch_po_bulk:"ch_po_deliv", ch_al_bulk:"ch_al_deliv", ch_shc_total:"ch_shc_deliv"};
   const lowHtml = lows.length ? `<h3 class="sec" style="color:var(--amber)">Low tank levels <span class="muted" style="font-weight:500;font-size:14px">· for management, not counted as a flag</span></h3><ul class="list">${lows.map(f=>{
       const d = delivText(f.key);
@@ -1284,6 +1291,7 @@ function renderReview(){
       <div data-page="qr" style="cursor:pointer"><b>${qrDone()}/${qrTotal()}</b><span>locations scanned ›</span></div>
     </div>
     ${flags.length?`<h3 class="sec" style="color:var(--red)">Flagged</h3><ul class="list">${group(flags,true)}</ul>`:""}
+    ${ackList.length ? `<h3 class="sec" style="color:var(--amber)">Out-of-range readings <span class="muted" style="font-weight:500;font-size:14px">· tap "I saw it" so they don't count against you</span></h3><div class="ackbox">${ackRows(ackList)}</div>` : ""}
     ${lowHtml}
     ${missing.length?`<h3 class="sec">Still missing</h3><ul class="list">${group(missing,false)}</ul>`:`<p style="color:var(--green);font-weight:600">Everything required is filled in.</p>`}
     <div class="btnrow"><button class="btn green" id="submitBtn">Submit round</button><button class="btn red" id="clearBtn">Clear form</button></div>`;
@@ -1347,7 +1355,7 @@ function renderSharedRec(){
   r.readings.forEach(x=>{
     const i = x.label.indexOf(": "), tab = i>0 ? x.label.slice(0,i) : "Readings", lab = i>0 ? x.label.slice(i+2) : x.label;
     if (tab !== sec){ sec = tab; body += `<div class="kvsec">${esc(tab)}</div>`; }
-    body += `<div class="k">${esc(lab)}</div><div class="${x.flag==="low"?"lowv":x.flag?"bad":""}">${esc(x.v==="Yes"?"✓":x.v)}</div>`;
+    body += `<div class="k">${esc(lab)}</div><div class="${x.flag==="low"||x.flag==="ack"?"lowv":x.flag?"bad":""}">${esc(x.v==="Yes"?"✓":x.v)}</div>`;
   });
   const scans = r.scans.length ? `<div class="kvsec">QR scans · ${esc(r.qr||"")}</div>` + r.scans.map(x=>`<div class="k">${esc(x.name)}</div><div class="${/Not scanned/.test(x.times)?"bad":""}">${esc(x.times)}</div>`).join("") : "";
   $("#main").innerHTML = `<section class="card">
@@ -1364,7 +1372,24 @@ function renderSharedRec(){
 /* ---------- Records ---------- */
 function withDraft(r, fn){ const saved = draft; draft = r; try { return fn(); } finally { draft = saved; } }
 const isTankLow = f => f.page==="chem";
-function recordFlags(r){ return withDraft(r, ()=>allFields().filter(f=>!isTankLow(f) && isFlag(f, val(f.key))).length); }
+/* Acknowledging an out-of-range reading: the operator says they saw it (and what they did).
+   Acknowledged readings are still shown to management but don't count against the operator. */
+const ACK = k => k + "__ack";
+// only these can be acknowledged: Finished Free residuals, bubbler PSI, and filter NTUs (too high)
+const ackable = f => !!f.num && /^(res_ffree_\d+|[se]_bubbler_psi|ntu_f\d+_\d+)$/.test(f.key);
+const acked = f => ackable(f) && filled(ACK(f.key));
+const isOpFlag = f => !f.qr && !isTankLow(f) && isFlag(f, val(f.key)) && !acked(f);
+const isAckFlag = f => !f.qr && isFlag(f, val(f.key)) && acked(f);
+const limitText = f => { const n = parseFloat(val(f.key)); return f.min!=null && n < f.min ? `below ${f.min}` : f.max!=null && n > f.max ? `above ${f.max}` : "out of range"; };
+const ackNote = f => { const v = val(ACK(f.key)); return v && v!=="✓" ? v : ""; };
+function ackRows(list){
+  return list.map(f=>{
+    const a = acked(f);
+    return `<div class="ackrow"><span><b>${esc(pageById(f.page).tab)}: ${esc(f.label)} = ${esc(val(f.key))}</b> <span class="muted">(${esc(limitText(f))})</span>${a?`<br><span class="acknote">✓ Acknowledged${ackNote(f)?": "+esc(ackNote(f)):""}</span>`:""}</span>
+      ${a ? `<button class="sameall" data-unack="${f.key}">Undo</button>` : `<button class="btn primary ackbtn" data-ack="${f.key}">✓ I saw it</button>`}</div>`;
+  }).join("");
+}
+function recordFlags(r){ return withDraft(r, ()=>allFields().filter(isOpFlag).length); }
 function recordLows(r){ return withDraft(r, ()=>allFields().filter(f=>isTankLow(f) && isFlag(f, val(f.key))).length); }
 /* Which filters were out of service for a round. Rounds now save the list when submitted.
    For older rounds, a filter with no NTU reading in either round is taken as out of service that day
@@ -1420,7 +1445,7 @@ function renderRecord(){
       if (!fs.length) return;
       h += `<div class="kvsec">${esc(p.tab)}</div>` + fs.map(f=>{
         let v = val(f.key); if (f.check) v = "✓";
-        return `<div class="k">${esc(f.label)}</div><div class="${isFlag(f,val(f.key))?(isTankLow(f)?"lowv":"bad"):""}">${esc(v)}</div>`;
+        return `<div class="k">${esc(f.label)}</div><div class="${isFlag(f,val(f.key))?(isTankLow(f)||acked(f)?"lowv":"bad"):""}">${esc(v)}</div>`;
       }).join("");
     });
     return h;
@@ -1441,8 +1466,10 @@ function renderRecord(){
         const why = scanIssues(q.id).join("; ");
         return `${q.name}: ${qrSummary(q.id)}${why ? " · " + why : ""}`;
       }).filter(Boolean);
-      const flags = allFields().filter(f=>!f.qr && !isTankLow(f) && isFlag(f, val(f.key))).map(f=>`${pageById(f.page).tab}: ${f.label} = ${val(f.key)}`);
+      const flags = allFields().filter(isOpFlag).map(f=>`${pageById(f.page).tab}: ${f.label} = ${val(f.key)}`);
+      const acks = allFields().filter(isAckFlag).map(f=>`${pageById(f.page).tab}: ${f.label} = ${val(f.key)} (${limitText(f)})${ackNote(f)?" — "+ackNote(f):""}`);
       return (flags.length ? `<div class="alert red" style="margin:0 0 12px"><b>Flagged readings (${flags.length}):</b><ul style="margin:6px 0 0;padding-left:20px">${flags.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div>` : "")
+        + (acks.length ? `<div class="alert" style="margin:0 0 12px;background:var(--chip);color:var(--ink)"><b>Out of range — acknowledged by the operator (${acks.length}):</b><ul style="margin:6px 0 0;padding-left:20px">${acks.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div>` : "")
         + (scanLines.length ? `<div class="alert amber" style="margin:0 0 12px"><b>Scan issues (${scanLines.length}):</b><ul style="margin:6px 0 0;padding-left:20px">${scanLines.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div>` : "")
         + (!flags.length && !scanLines.length ? `<div class="alert green" style="margin:0 0 12px">✓ No flagged readings or scan issues.</div>` : "");
     })}
@@ -1945,11 +1972,12 @@ function roundPayload(r){
     type:"round", id:r.id, submitted:r.submitted,
     date:r.f.date||"", shift:r.f.shift||"", prevOp:r.f.prevOp||"", incOp:r.f.incOp||"",
     lake:r.f.lake_f||"", notes:r.f.notes||"", device:r.device||"",
-    flagged: allFields().filter(f=>!f.qr && !isTankLow(f) && isFlag(f, val(f.key))).map(f=>`${pageById(f.page).tab}: ${f.label} = ${val(f.key)}`)
+    acknowledged: allFields().filter(isAckFlag).map(f=>`${pageById(f.page).tab}: ${f.label} = ${val(f.key)} (${limitText(f)})${ackNote(f)?" — "+ackNote(f):""}`),
+    flagged: allFields().filter(isOpFlag).map(f=>`${pageById(f.page).tab}: ${f.label} = ${val(f.key)}`)
       .concat(QR_ITEMS.flatMap(q=>scanIssues(q.id).map(t=>`QR: ${q.name} ${t}`))),
     lowTanks: allFields().filter(f=>isTankLow(f) && isFlag(f, val(f.key))).map(f=>{ const d = delivText(f.key); return `${f.label} = ${val(f.key)} (low @ ${f.min})${d?" · "+d:""}`; }),
     pct: recordPct(r), missing: r.missing || recordMissing(r),
-    readings: [{label:"Shift Info: iPad", v:r.device||"", flag:false}].concat(allFields().filter(f=>!f.qr).map(f=>{ const v = val(f.key); return {label:`${pageById(f.page).tab}: ${f.label}`, v: f.check ? (v ? "Yes" : "") : (v ?? ""), flag: isFlag(f, v) ? (isTankLow(f) ? "low" : true) : false}; })),
+    readings: [{label:"Shift Info: iPad", v:r.device||"", flag:false}].concat(allFields().filter(f=>!f.qr).map(f=>{ const v = val(f.key); return {label:`${pageById(f.page).tab}: ${f.label}`, v: f.check ? (v ? "Yes" : "") : (v ?? ""), flag: isFlag(f, v) ? (isTankLow(f) ? "low" : acked(f) ? "ack" : true) : false}; })),
     scans: QR_ITEMS.map(q=>{
       const sc = scansOf(q.id), need = q.rule==="round" || r.f.shift==="3rd";
       const iss = scanIssues(q.id);
@@ -2233,6 +2261,11 @@ document.addEventListener("change", e=>{
 document.addEventListener("click", e=>{
   const ul = e.target.closest("[data-unlock]");
   if (ul){ const g = ul.dataset.unlock; withPin(()=>{ if (draft.locked) delete draft.locked[g]; save(); render(); toast(ONCE[g] + " unlocked — it locks again when you leave the page"); }); return; }
+  const ak = e.target.closest("[data-ack]");
+  if (ak){ e.preventDefault(); const k = ak.dataset.ack; const note = prompt("You saw this reading was out of range.\nWhat did you do about it? (optional — e.g. 'raised the feed rate')", "");
+    if (note === null) return; draft.f[ACK(k)] = note.trim() || "✓"; save(); toast("Acknowledged"); return render(); }
+  const ua = e.target.closest("[data-unack]");
+  if (ua){ e.preventDefault(); draft.f[ACK(ua.dataset.unack)] = ""; save(); return render(); }
   const oo = e.target.closest("[data-oos]");
   if (oo){ e.preventDefault(); const k = oo.dataset.oos; draft.f[k] = val(k)==="OOS" ? "" : "OOS"; save(); return render(); }
   const sh = e.target.closest("[data-shrec]");
