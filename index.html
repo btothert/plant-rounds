@@ -205,6 +205,11 @@
   .links{display:flex;gap:8px;flex-wrap:wrap}
   .linkwrap{position:relative;display:inline-flex}
   .kv .lowv{color:var(--amber,#b26a00);font-weight:700}
+  .oosrow{display:flex;gap:8px;align-items:center;min-width:0}
+  .oosrow .ctl{flex:1;min-width:0}
+  .oosbtn{flex:0 0 auto;border:1.5px solid var(--line);background:var(--card);color:var(--sub);border-radius:10px;padding:8px 10px;font-weight:700;font-size:14px}
+  .oosbtn.on{background:var(--amber-soft,#fff3cd);border-color:var(--amber,#a86400);color:var(--amber,#a86400)}
+  .ctl.oosval{color:var(--amber,#a86400);font-weight:700}
   .delivrow{display:flex;gap:8px;margin-top:8px}
   .delivrow select{flex:0 0 44%;min-width:0;font-size:15px!important;padding-left:10px!important;padding-right:30px!important;background-position:right 8px center!important}
   .delivrow input{flex:1 1 56%;min-width:0;font-size:15px!important;padding-left:10px!important;padding-right:8px!important}
@@ -748,6 +753,7 @@ function newDraft(){
   const f = { date: todayISO() };
   f.day = dayOf(f.date);
   if (last && last.f.incOp) f.prevOp = last.f.incOp;
+  if (last) Object.keys(last.f).forEach(k=>{ if (/^[se]_shc\d$/.test(k) && last.f[k]==="OOS") f[k] = "OOS"; });
   // delivery dates carry over from the last round until someone changes them
   if (last) ["ch_fl_deliv","ch_po_deliv","ch_al_deliv","ch_shc_deliv"].forEach(k=>{ if (last.f[k]){ f[k] = last.f[k]; f[k+"_type"] = last.f[k+"_type"] || "Last delivered"; } });
   const lk = LS.get("ncw2_lake", null);
@@ -1025,7 +1031,10 @@ function numInput(key, opts={}){
   const v = val(key) ?? "";
   const fd = {num:true, min:opts.min, max:opts.max};
   const cls = isFlag(fd, v) ? "flag" : (v!=="" && (opts.min!=null||opts.max!=null)) ? "ok" : "";
-  return `<input class="ctl ${cls}" inputmode="decimal" data-k="${key}" data-num="1" ${opts.min!=null?`data-min="${opts.min}"`:""} ${opts.max!=null?`data-max="${opts.max}"`:""} value="${esc(v)}" placeholder="${esc(opts.ph||"")}" autocomplete="off" ${opts.readonly?"readonly":""}>`;
+  const isOos = opts.oos && v==="OOS";
+  const inp = `<input class="ctl ${cls} ${isOos?"oosval":""}" inputmode="decimal" data-k="${key}" data-num="1" ${opts.min!=null?`data-min="${opts.min}"`:""} ${opts.max!=null?`data-max="${opts.max}"`:""} value="${esc(v)}" placeholder="${esc(opts.ph||"")}" autocomplete="off" ${opts.readonly||isOos?"readonly":""}>`;
+  // equipment that can be out of service gets an OOS button: counts as done, never as a flag
+  return opts.oos ? `<div class="oosrow">${inp}<button class="oosbtn ${isOos?"on":""}" data-oos="${key}" aria-label="Out of service">OOS</button></div>` : inp;
 }
 function linksHtml(links){ return links ? `<div class="links">${links.map(l=>{
     const pill = `<button class="linkpill" data-open="${l.to}" ${l.anchor?`data-anchor="${l.anchor}"`:""}>${esc(l.label)}</button>`;
@@ -1130,9 +1139,9 @@ function renderItem(it){
         if (side.sameFrom){
           const from = side.sameFrom + r.key.replace(/^[a-z]+_/,""), a = val(from), b = val(r.key);
           const same = a!=null && a!=="" && a===b;
-          return `<div class="field samefield"><label style="color:var(--sub)">${esc(r.label)}</label><div class="samecell">${numInput(r.key,{ph})}<button class="samebtn ${same?"on":""}" data-copy="${from}>${r.key}" aria-label="Same as start of shift">✓</button></div></div>`;
+          return `<div class="field samefield"><label style="color:var(--sub)">${esc(r.label)}</label><div class="samecell">${numInput(r.key,{ph, oos:/_shc\d$/.test(r.key)})}<button class="samebtn ${same?"on":""}" data-copy="${from}>${r.key}" aria-label="Same as start of shift">✓</button></div></div>`;
         }
-        return `<div class="field" style="grid-template-columns:150px 1fr"><label style="color:var(--sub)">${esc(r.label)}</label>${numInput(r.key,{ph})}</div>`;
+        return `<div class="field" style="grid-template-columns:150px 1fr"><label style="color:var(--sub)">${esc(r.label)}</label>${numInput(r.key,{ph, oos:/_shc\d$/.test(r.key)})}</div>`;
       }).join("")}</div>`;
       return `<div class="row2">${col(it.left)}${col(it.right)}</div>`;
     }
@@ -2198,6 +2207,8 @@ document.addEventListener("change", e=>{
 document.addEventListener("click", e=>{
   const ul = e.target.closest("[data-unlock]");
   if (ul){ const g = ul.dataset.unlock; withPin(()=>{ if (draft.locked) delete draft.locked[g]; save(); render(); toast(ONCE[g] + " unlocked — it locks again when you leave the page"); }); return; }
+  const oo = e.target.closest("[data-oos]");
+  if (oo){ e.preventDefault(); const k = oo.dataset.oos; draft.f[k] = val(k)==="OOS" ? "" : "OOS"; save(); return render(); }
   const sh = e.target.closest("[data-shrec]");
   if (sh){ sharedOpen = sh.dataset.shrec; view = "sharedRec"; window.scrollTo({top:0}); return render(); }
   const t = e.target.closest("button,[data-page],[data-rec]"); if(!t) return;
