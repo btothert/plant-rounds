@@ -1542,6 +1542,14 @@ function timePhase(t){
   if (h >= w.e[0] && h <= w.e[1]) return "e";
   return h < (w.s[1] + w.e[0]) / 2 ? "s" : "e";        // between/outside windows: the nearer round
 }
+// the round whose time window this moment is inside, or null when it's between/outside the windows
+function windowPhase(t){
+  const w = SCAN_WINDOWS[val("shift")]; if (!w) return null;
+  const h = shiftHour(t, val("shift"));
+  if (h >= w.s[0] && h <= w.s[1]) return "s";
+  if (h >= w.e[0] && h <= w.e[1]) return "e";
+  return null;
+}
 function outOfWindow(x){
   const w = SCAN_WINDOWS[val("shift")]; if (!w || !x.ph || !w[x.ph]) return false;
   const h = shiftHour(x.t, val("shift")), [a,b] = w[x.ph];
@@ -1549,6 +1557,7 @@ function outOfWindow(x){
 }
 const START_PAGES = ["start1","start2"];
 function currentRound(){
+  const byClock = windowPhase(Date.now()); if (byClock) return byClock;   // inside a round's window: the clock decides
   if (START_PAGES.includes(returnTo)) return "s";
   if (END_PAGES.includes(returnTo)) return "e";
   return timePhase(Date.now()) || (END_PAGES.includes(lastMain) ? "e" : "s");
@@ -1688,6 +1697,8 @@ function matchQR(text){
   return null;
 }
 function scanPhase(id){
+  // a scan inside a round's time window always counts for that round, whatever page is open
+  const byClock = windowPhase(Date.now()); if (byClock) return byClock;
   if (START_PAGES.includes(pageId)) return "s";
   if (END_PAGES.includes(pageId)) return "e";
   return currentRound();
