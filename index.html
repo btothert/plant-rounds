@@ -2379,8 +2379,24 @@ function submit(){
     setTimeout(()=>sendRounds(false), 300);
   };
   if (pageId !== "review") return goPage("review");
-  if (missing.length) confirmBox(`${missing.length} required item${missing.length>1?"s are":" is"} still empty. Submit anyway?`, "Submit anyway", doIt);
-  else doIt();
+  // always ask once more, with a summary, so a round can't be submitted by accident
+  const req = allFields().filter(f=>!f.optional);
+  const pct = req.length ? Math.floor((req.length - missing.length) / req.length * 100) : 100;
+  const nFlags = allFields().filter(isOpFlag).length;
+  const m = document.createElement("div"); m.className = "modal";
+  m.innerHTML = `<div class="card" style="max-width:520px">
+    <p style="margin:0 0 6px;font-size:21px;font-weight:800">Submit this round?</p>
+    <p style="margin:0 0 12px;color:var(--sub)">${esc(fmtDate(val("date")))} · ${esc(val("shift")||"?")} shift · ${esc(val("incOp")||"no operator picked")}</p>
+    <div class="chips" style="margin:0 0 12px"><span class="${pct>=100?"g":"a"}">${pct>=100?"✓ 100% complete":pct+"% complete"}</span><span class="${nFlags?"r":"g"}">${nFlags?nFlags+" flagged":"No flags"}</span><span class="${qrDone()===qrTotal()?"g":"r"}">QR ${qrDone()}/${qrTotal()}</span></div>
+    ${missing.length ? `<div class="alert amber" style="margin:0 0 12px"><b>${missing.length} required item${missing.length>1?"s are":" is"} still empty.</b> Go back to fill ${missing.length>1?"them":"it"} in, or submit anyway.</div>` : ""}
+    <p style="margin:0 0 14px">Once submitted, the round is sent to the Google Sheet and the daily report, and it <b>can't be changed</b>.</p>
+    <div class="btnrow" style="justify-content:flex-end;margin:0"><button class="btn" data-x>← Go back</button><button class="btn green" data-ok>${missing.length ? "Submit anyway" : "Yes, submit"}</button></div></div>`;
+  document.body.appendChild(m);
+  let done = false;
+  m.addEventListener("click", e=>{
+    if (e.target.closest("[data-ok]") && !done){ done = true; m.remove(); doIt(); }
+    else if (e.target.closest("[data-x]") || e.target===m) m.remove();
+  });
 }
 function addPhotos(files){
   [...files].forEach(file=>{
