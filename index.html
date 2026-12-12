@@ -715,12 +715,14 @@ function logDeletion(r){
   q.push({type:"deleted", id:r.id, date:r.f.date||"", shift:r.f.shift||"", op:r.f.incOp||"", submitted:r.submitted||"", device:deviceLabel(), at:new Date().toISOString()});
   LS.set("ncw2_delq", q); setTimeout(sendDeletions, 1000);
 }
+let delBusy = false;
 async function sendDeletions(){
   const url = cleanLink(settings.lakeUrl); const q = LS.get("ncw2_delq", []) || [];
-  if (!url || !navigator.onLine || !q.length) return;
-  const left = [];
-  for (const d of q){ try { const res = await fetch(url, {method:"POST", body: JSON.stringify(d)}); const j = await res.json(); if (!(j && j.ok)) left.push(d); } catch(e){ left.push(d); } }
-  LS.set("ncw2_delq", left);
+  if (!url || !navigator.onLine || !q.length || delBusy) return;
+  delBusy = true; const done = new Set();
+  for (const d of q){ try { const res = await fetch(url, {method:"POST", body: JSON.stringify(d)}); const j = await res.json(); if (j && j.ok) done.add(d.id); } catch(e){} }
+  LS.set("ncw2_delq", (LS.get("ncw2_delq", []) || []).filter(d=>!done.has(d.id)));   // keep anything added meanwhile
+  delBusy = false;
 }
 setInterval(sendDeletions, 5*60*1000);
 function forgetRecord(id){
@@ -842,7 +844,11 @@ function isFlag(fd, v){
   if (v==null || v==="") return false;
   if (fd.qr) return qrFlag(fd.qr);
   if (fd.flagValue) return v===fd.flagValue;
-  if (fd.digits) return !new RegExp("^\\d{" + fd.digits + "}$").test(String(v).trim());
+  if (fd.digits){
+    // a dehumidifier that's OFF or OOS doesn't run, so its runtime hours aren't held against anyone
+    if (/^(OFF|OOS)$/i.test(String(fd.key ? val(fd.key.replace(/_hrs$/, "_mode")) || "" : "").trim())) return false;
+    return !new RegExp("^\\d{" + fd.digits + "}$").test(String(v).trim());
+  }
   if (fd.num){ const n = parseFloat(v); if (isNaN(n)) return false;
     if (fd.min!=null && n<fd.min) return true; if (fd.max!=null && n>fd.max) return true; }
   return false;
@@ -872,10 +878,10 @@ const inMidnight = iso => MIDNIGHT_HOURS.includes(new Date(iso).getHours());
 /* ---------- Scan speed check: catches codes scanned faster than anyone could walk ---------- */
 const SAME_ROOM = [["COMP-EAST","BOILER-EAST"],["RAW-WATER-UPPER","ABBVIE-BADGER"],["NTU-F8-11","CITY-TOTALIZER"]];
 const NEIGHBORS = [["NTU-F1-3","NTU-F4-7","NTU-F8-11","CITY-TOTALIZER"],["SUMP-408","SUMP-501","SUMP-500"],["HYPO-PUMP","HYPO-TANK"],["ELEC-ROOM","DEHUM-WEST"],["DEHUM-EAST","BUBBLER"]];
-const WALK_SECS = 20;   // minimum seconds between two different areas of the plant
+const WALK_SECS = 10;   // minimum seconds between two different areas of the plant (scan photos now back this up)
 function minGap(a, b){
   if (SAME_ROOM.some(g=>g.includes(a)&&g.includes(b))) return 0;
-  if (NEIGHBORS.some(g=>g.includes(a)&&g.includes(b))) return 6;
+  if (NEIGHBORS.some(g=>g.includes(a)&&g.includes(b))) return 3;
   return WALK_SECS;
 }
 function fastScans(){
@@ -1070,7 +1076,7 @@ function renderItem(it){
         const k = f.item.key, v = val(k) ?? "", lab = esc(stripTags(f.item.label));
         if (f.item.type==="select") return `<select class="octl" style="${pos(f)}" data-k="${k}" aria-label="${lab}"><option value="">—</option>${f.item.options.map(o=>`<option ${o===v?"selected":""}>${esc(o)}</option>`).join("")}</select>`;
         if (f.item.type==="time") return `<input type="time" class="octl" style="${pos(f)}" data-k="${k}" value="${esc(v)}" aria-label="${lab}">` + (f.now ? `<button class="onow" style="left:${f.x+f.w+1}%;top:${f.y}%;height:${f.h}%;width:9%" data-now="${k}">Now</button>` : "");
-        const bad = isFlag({num:true,min:f.item.min,max:f.item.max,digits:f.item.digits}, v);
+        const bad = isFlag({num:true,min:f.item.min,max:f.item.max,digits:f.item.digits,key:k}, v);
         return `<input class="octl ${bad?"flag":""}" style="${pos(f)}" inputmode="${f.item.digits?"numeric":"decimal"}" data-k="${k}" data-num="1" ${f.item.digits?`data-digits="${f.item.digits}"`:""} value="${esc(v)}" aria-label="${lab}" placeholder="—" autocomplete="off">`;
       };
       return `<div class="ov" style="--fs:calc(${it.fs||3.4}cqw * var(--cqf,1))"><img src="${IMG[it.img]}" alt="">${(it.labels||[]).map(l=>`<span class="olbl ${l.cls||""}" style="left:${l.x}%;top:${l.y}%">${esc(l.text)}</span>`).join("")}${it.fields.map(ctl).join("")}</div>`;
@@ -1414,6 +1420,8 @@ function renderSettings(){
       ${settings.pinHash ? `<label style="display:flex;gap:8px;align-items:center;font-weight:500;margin-top:8px"><input type="checkbox" id="setPinOff"> Remove the PIN</label>` : ""}
     </div></div>
     <div class="btnrow"><button class="btn primary" id="saveSettings">Save settings</button><button class="btn" id="backRecs">Cancel</button></div>
+    <h3 class="sec" style="margin-top:28px">Clean up saved records</h3>
+    <div class="field"><label>Delete records dated before</label><div><input type="date" class="ctl" id="purgeDate" value="2026-12-07"><button class="btn red" id="purgeBtn" style="margin-top:8px">Delete older records on this iPad</button><div class="hint">Removes saved rounds dated before this day from this iPad only. The Google Sheet and the emails are not changed. Each deletion is listed in your private Live Rounds sheet.</div></div></div>
   </section>`;
 }
 
@@ -2127,7 +2135,8 @@ document.addEventListener("input", e=>{
     v = v.replace(/[^\d.\-]/g,""); if (v!==e.target.value) e.target.value=v;
     const n = parseFloat(v), mn = e.target.dataset.min, mx = e.target.dataset.max;
     const dg = e.target.dataset.digits;
-    const bad = v!=="" && (dg ? !new RegExp("^\\d{" + dg + "}$").test(v) : !isNaN(n) && ((mn!=null && n<+mn) || (mx!=null && n>+mx)));
+    const off = dg && /^(OFF|OOS)$/i.test(String(draft.f[String(e.target.dataset.k).replace(/_hrs$/, "_mode")] || "").trim());
+    const bad = v!=="" && !off && (dg ? !new RegExp("^\\d{" + dg + "}$").test(v) : !isNaN(n) && ((mn!=null && n<+mn) || (mx!=null && n>+mx)));
     e.target.classList.toggle("flag", bad);
     e.target.classList.toggle("ok", v!=="" && !bad && (mn!=null||mx!=null));
   }
@@ -2222,6 +2231,14 @@ document.addEventListener("click", e=>{
     case "clearBtn": return withPin(()=>confirmBox("Clear everything on this form and start over? This can't be undone.", "Clear form", ()=>{ draft=newDraft(); save(); goPage("shift"); }));
     case "copyCsv": return copyText(toCSV());
     case "sharedBtn": return openShared();
+    case "purgeBtn": {
+      const cut = ($("#purgeDate").value||"").trim(); if (!cut) return toast("Pick a date first");
+      const old = records.filter(r=>String(r.f.date||"") < cut);
+      if (!old.length) return toast("No saved rounds before " + fmtDate(cut));
+      if (!confirm(`Delete ${old.length} saved round${old.length>1?"s":""} dated before ${fmtDate(cut)} from this iPad?\n\nThis can't be undone on the iPad. The Google Sheet keeps them.`)) return;
+      old.forEach(r=>{ logDeletion(r); forgetRecord(r.id); });
+      saveRecords(); toast(`Deleted ${old.length} older round${old.length>1?"s":""}`); return render();
+    }
     case "shBack": view = "records"; return render();
     case "shRecBack": view = "shared"; return render();
     case "shLock": sharedPw = ""; sharedData = null; sharedUntil = 0; view = "records"; toast("Shared records locked"); return render();
