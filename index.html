@@ -1357,7 +1357,28 @@ function withDraft(r, fn){ const saved = draft; draft = r; try { return fn(); } 
 const isTankLow = f => f.page==="chem";
 function recordFlags(r){ return withDraft(r, ()=>allFields().filter(f=>!isTankLow(f) && isFlag(f, val(f.key))).length); }
 function recordLows(r){ return withDraft(r, ()=>allFields().filter(f=>isTankLow(f) && isFlag(f, val(f.key))).length); }
-function recordPct(r){ return withDraft(r, ()=>{ const req = allFields().filter(x=>!x.optional); return req.length ? Math.round(req.filter(x=>filled(x.key)).length / req.length * 100) : 100; }); }
+/* Which filters were out of service for a round. Rounds now save the list when submitted.
+   For older rounds, a filter with no NTU reading in either round is taken as out of service that day
+   (the NTU page doesn't let anyone enter readings for an OOS filter). */
+function recordOos(r){
+  if (Array.isArray(r.oos)) return r.oos.map(Number);
+  const set = new Set(settings.oosFilters.map(Number));
+  for (let n=1; n<=11; n++){ const a = r.f[`ntu_f${n}_0`], b = r.f[`ntu_f${n}_1`]; if ((a==null || a==="") && (b==null || b==="")) set.add(n); }
+  return [...set];
+}
+function withRecPages(r, fn){
+  const oos = recordOos(r).sort((a,b)=>a-b), cur = settings.oosFilters.map(Number).sort((a,b)=>a-b);
+  if (oos.join() === cur.join()) return fn();
+  const saved = PAGES; PAGES = buildPages({...settings, oosFilters: oos});
+  try { return fn(); } finally { PAGES = saved; }
+}
+function recordMissing(r){ return withRecPages(r, ()=>withDraft(r, ()=>allFields().filter(x=>!x.optional && !filled(x.key)).map(x=>`${pageById(x.page).tab}: ${x.label}`))); }
+// Rounds submitted from now on keep the percentage and missing list they had when submitted,
+// so adding something to the form later can't make an old round look incomplete.
+function recordPct(r){
+  if (typeof r.pct === "number") return r.pct;
+  return withRecPages(r, ()=>withDraft(r, ()=>{ const req = allFields().filter(x=>!x.optional); return req.length ? Math.floor(req.filter(x=>filled(x.key)).length / req.length * 100) : 100; }));
+}
 const pctChip = p => `<span class="badge ${p>=100?"g":"a"}">${p>=100?"✓ 100% complete":p+"% complete"}</span>`;
 function renderRecords(){
   const list = records.map(r=>{
@@ -1398,6 +1419,9 @@ function renderRecord(){
   const photos = r.photos.map(p=>`<img src="${p}" style="width:160px;border-radius:10px;margin:6px 6px 0 0">`).join("");
   $("#main").innerHTML = `<section class="card">
     <div class="page-title"><h2>${esc(fmtDate(r.f.date))} · <b>${esc(r.f.shift||"?")} shift</b></h2><span class="tag">${esc(r.f.incOp||"")}</span></div>
+    ${(()=>{ const pc = recordPct(r), ms = r.missing || recordMissing(r);
+      if (pc >= 100 && !ms.length) return `<div class="alert green" style="margin:4px 0 12px">✓ 100% complete — every required item was filled in.</div>`;
+      return `<div class="alert amber" style="margin:4px 0 12px"><b>${pc}% complete · not filled in (${ms.length}):</b><ul style="margin:6px 0 0;padding-left:20px">${ms.map(m=>`<li>${esc(m)}</li>`).join("")}</ul>${r.missing ? "" : `<div class="hint" style="margin-top:6px">This round was saved before the app recorded what was missing at submit time, so this list is checked against today's form. Anything added to the form after ${esc(fmtDate(r.f.date))} shows here even though it didn't exist then. Filters with no NTU readings are treated as out of service that day.</div>`}</div>`; })()}
     <div class="kv">${body}</div>${photos?`<div class="kvsec" style="margin-top:16px">Photos</div>${photos}`:""}
     ${r.f.notes?`<div class="kvsec" style="margin-top:16px">Notes</div><p style="white-space:pre-wrap;margin:0">${esc(r.f.notes)}</p>`:""}
     <div class="btnrow"><button class="btn" id="backRecs">← All records</button><button class="btn red" id="delRec">Delete record</button></div>
@@ -1886,9 +1910,10 @@ function roundPayload(r){
     type:"round", id:r.id, submitted:r.submitted,
     date:r.f.date||"", shift:r.f.shift||"", prevOp:r.f.prevOp||"", incOp:r.f.incOp||"",
     lake:r.f.lake_f||"", notes:r.f.notes||"", device:r.device||"",
-    flagged: allFields().filter(f=>!f.qr && !isTankLow(f) && isFlag(f, val(f.key))).map(f=>`${pageById(f.page).tab}: ${f.label} = ${val(f.key)}`),
-    lowTanks: allFields().filter(f=>isTankLow(f) && isFlag(f, val(f.key))).map(f=>{ const d = delivText(f.key); return `${f.label} = ${val(f.key)} (low @ ${f.min})${d?" · "+d:""}`; })
+    flagged: allFields().filter(f=>!f.qr && !isTankLow(f) && isFlag(f, val(f.key))).map(f=>`${pageById(f.page).tab}: ${f.label} = ${val(f.key)}`)
       .concat(QR_ITEMS.flatMap(q=>scanIssues(q.id).map(t=>`QR: ${q.name} ${t}`))),
+    lowTanks: allFields().filter(f=>isTankLow(f) && isFlag(f, val(f.key))).map(f=>{ const d = delivText(f.key); return `${f.label} = ${val(f.key)} (low @ ${f.min})${d?" · "+d:""}`; }),
+    pct: recordPct(r), missing: r.missing || recordMissing(r),
     readings: [{label:"Shift Info: iPad", v:r.device||"", flag:false}].concat(allFields().filter(f=>!f.qr).map(f=>{ const v = val(f.key); return {label:`${pageById(f.page).tab}: ${f.label}`, v: f.check ? (v ? "Yes" : "") : (v ?? ""), flag: isFlag(f, v) ? (isTankLow(f) ? "low" : true) : false}; })),
     scans: QR_ITEMS.map(q=>{
       const sc = scansOf(q.id), need = q.rule==="round" || r.f.shift==="3rd";
@@ -2276,6 +2301,7 @@ function submit(){
   const doIt = () => {
     recalc();
     const rec = {...draft, submitted: new Date().toISOString(), device: deviceLabel(), sent: settings.lakeUrl ? false : "old"};
+    rec.oos = settings.oosFilters.map(Number); rec.missing = recordMissing(rec); rec.pct = recordPct({...rec, pct: undefined});
     records.unshift(rec);
     if (!saveRecords()) toast("Couldn’t save — storage full");
     draft = newDraft(); save(); pageId = "shift"; LS.set("ncw2_page", pageId);
