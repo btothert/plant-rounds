@@ -2370,6 +2370,9 @@ function submit(){
   const missing = allFields().filter(f=>!f.optional && !filled(f.key));
   const doIt = () => {
     recalc();
+    // one last update to the private Live sheet with the finished numbers
+    try { const url = cleanLink(settings.lakeUrl); if (url && navigator.onLine){ const lp = Object.assign(livePayload(), {submitted:true, page:"Submitted"});
+      fetch(url, {method:"POST", body: JSON.stringify(lp)}).catch(()=>{}); } } catch(e){}
     const rec = {...draft, submitted: new Date().toISOString(), device: deviceLabel(), sent: settings.lakeUrl ? false : "old"};
     rec.oos = settings.oosFilters.map(Number); rec.missing = recordMissing(rec); rec.pct = recordPct({...rec, pct: undefined});
     records.unshift(rec);
