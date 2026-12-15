@@ -1151,8 +1151,10 @@ function renderItem(it){
       return `<div class="row2">${col(it.left)}${col(it.right)}</div>`;
     }
     case "textarea": return `<textarea class="ctl" data-k="${it.key}" placeholder="${esc(it.placeholder)}">${esc(val(it.key)||"")}</textarea>`;
-    case "photo": return `<div class="photo-row"><b>Photo</b>
-        <label class="photo-btn">📷 Add photo<input type="file" accept="image/*" capture="environment" id="photoIn" hidden multiple></label>
+    case "photo": return `<div class="photo-row" style="display:block"><div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><b>Photos</b>
+        <label class="photo-btn">📷 Take photo<input type="file" accept="image/*" capture="environment" id="photoIn" hidden multiple></label>
+        <label class="photo-btn">🖼️ Choose from gallery<input type="file" accept="image/*" id="photoIn2" hidden multiple></label></div>
+        <div class="hint" style="margin:8px 0 4px">Photos are sent with the round and show in the morning email.</div>
         <div class="thumbs">${draft.photos.map((p,i)=>`<div class="thumb"><img src="${p}" alt="Photo ${i+1}"><button data-delphoto="${i}" aria-label="Remove">×</button></div>`).join("")}</div></div>`;
     case "review": return renderReview();
   }
@@ -2003,7 +2005,7 @@ async function sendRounds(manual){
   if (!url){ if (manual) toast("Add the Google script link in Settings first"); return; }
   if (sending) return;
   const queue = records.filter(r=>r.sent===false).reverse();   // oldest first
-  if (!queue.length) return;
+  if (!queue.length && !records.some(r=>r.sent===true && (r.photos||[]).length && !r.photosSent)) return;
   if (!navigator.onLine){ if (manual) toast("No connection — rounds will send when the iPad is online"); return; }
   sending = true; let sent = 0;
   try {
@@ -2014,6 +2016,20 @@ async function sendRounds(manual){
         if (d && d.ok){ r.sent = true; r.sentReadings = true; sent++; saveRecords(); }
         else break;
       } catch(e){ break; }
+    }
+    // note photos go up after their round, so the managers see them in the morning email
+    for (const r of records.filter(r=>r.sent===true && (r.photos||[]).length && !r.photosSent)){
+      if (Date.now() - new Date(r.submitted).getTime() > 3*864e5){ r.photosSent = "old"; saveRecords(); continue; }
+      let allOk = true;
+      for (let i = 0; i < r.photos.length; i++){
+        try {
+          const res = await fetch(url, {method:"POST", body: JSON.stringify({type:"notephoto", round:r.id, i, n:r.photos.length, data:r.photos[i],
+            date:r.f.date||"", shift:r.f.shift||"", op:r.f.incOp||"", submitted:r.submitted})});
+          const d = await res.json(); if (!(d && d.ok)){ allOk = false; break; }
+        } catch(e){ allOk = false; break; }
+      }
+      if (!allOk) break;
+      r.photosSent = true; saveRecords();
     }
   } finally { sending = false; }
   if (manual || sent) toast(sent ? `Sent ${sent} round${sent>1?"s":""} to Google` : "Couldn't reach the Google script — will try again later");
@@ -2242,7 +2258,7 @@ document.addEventListener("input", e=>{
 });
 document.addEventListener("change", e=>{
   const t = e.target; if (view!=="form") return;
-  if (t.id==="photoIn") return addPhotos(t.files);
+  if (t.id==="photoIn" || t.id==="photoIn2"){ addPhotos(t.files); t.value = ""; return; }
   const k = t.dataset.k; if(!k) return;
   if (t.type==="checkbox") setVal(k, t.checked ? true : "");
   else setVal(k, t.value);
