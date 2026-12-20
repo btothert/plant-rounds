@@ -912,7 +912,7 @@ function fastScans(){
 }
 const scanIssues = id => {
   const sc = scansOf(id), list = [];
-  if (sc.some(x=>x.m==="photo")) list.push("scanned from a photo");
+  if (sc.some(x=>x.m==="photo")) list.push("photo button used instead of live camera");
   if (!(QR[id] && QR[id].midnight)) sc.filter(outOfWindow).forEach(x=>{
     const sh = val("shift");
     list.push(`${x.ph==="s"?"1st":"2nd"} round scan at ${fmtTime(x.t)} — outside the ${sh} shift ${x.ph==="s"?"1st":"2nd"} round window (${WIN_TEXT[sh][x.ph]})`);
@@ -929,7 +929,7 @@ function qrFlag(id){
 }
 function qrSummary(id){
   const fast = fastScans()[id] || [];
-  return scansOf(id).map(x=>fmtTime(x.t) + (x.ph==="s"?" 1st round":x.ph==="e"?" 2nd round":"") + (x.m==="manual"?" (manual)":x.m==="photo"?" (photo)":"")
+  return scansOf(id).map(x=>fmtTime(x.t) + (x.ph==="s"?" 1st round":x.ph==="e"?" 2nd round":"") + (x.m==="manual"?" (manual)":x.m==="photo"?" (photo button)":"")
     + (fast.some(f=>f.ph===x.ph)?" (too fast)":"") + (!(QR[id]&&QR[id].midnight) && outOfWindow(x)?" (outside window)":"")).join(", ");
 }
 function recalcScans(){
@@ -1186,7 +1186,7 @@ function qrChips(ids, ph){
     const label = ids.length>1 || !ph ? `${esc(QR[id].short)} ` : "";
     if (!last) return `<button class="qrchip todo" data-scan="${id}">${QR_ICON}${label}Scan</button>`;
     const bad = qrFlag(id);
-    return `<span class="qrchip ${bad?"bad":"ok"}">✓ ${label}${fmtTime(last.t)}${last.m==="manual"?" manual":last.m==="photo"?" photo":""}${(fastScans()[id]||[]).some(f=>f.ph===last.ph)?" ⚠ too fast":""}</span>`;
+    return `<span class="qrchip ${bad?"bad":"ok"}">✓ ${label}${fmtTime(last.t)}${last.m==="manual"?" manual":last.m==="photo"?" photo button":""}${(fastScans()[id]||[]).some(f=>f.ph===last.ph)?" ⚠ too fast":""}</span>`;
   }).join("")}</span>`;
 }
 const qrNeeded = () => QR_ITEMS.filter(q=>q.rule==="round" || val("shift")==="3rd");
@@ -1208,7 +1208,7 @@ function renderQrList(){
   return `<p style="margin-top:0"><b>${done} of ${total}</b> locations scanned. Tap <b>Scan</b> at the top of any page to scan a code.</p>
     <div class="btnrow" style="margin:0 0 12px"><button class="btn primary" data-scan="">${QR_ICON} Scan a code</button></div>
     ${QR_ITEMS.map(row).join("")}
-    <p class="hint">Scans marked <b>manual</b> were picked from the list, <b>photo</b> came from a photo instead of the live camera, and <b>too fast</b> came quicker than anyone could walk between those locations. All three are flagged for the supervisor.</p>`;
+    <p class="hint">Scans marked <b>manual</b> were picked from the list, <b>photo button</b> means the photo button was used instead of the live camera (the saved photo can be checked), and <b>too fast</b> came quicker than anyone could walk between those locations. All three are flagged for the supervisor.</p>`;
 }
 function started_page(){ if (!hasData()) return "shift"; const p = pageById(pageId); return (p && !p.detail && !p.pf) ? pageId : "shift"; }
 function hasData(){
@@ -1792,7 +1792,7 @@ function recordScan(id, method, photo){
     PhotoDB.put({key:`${draft.id}|${id}|${e.t}`, round:draft.id, qr:id, ph, t:e.t, m:method, data:photo, date:val("date")||"", shift:val("shift")||"", op:val("incOp")||""})
       .then(()=>setTimeout(sendPhotos, 5000)).catch(()=>{}); }
   recalc(); save();
-  toast(`✓ ${q.name} · ${fmtTime(list[list.length-1].t)}${method==="manual"?" (manual)":method==="photo"?" (from a photo — flagged)":""}`);
+  toast(`✓ ${q.name} · ${fmtTime(list[list.length-1].t)}${method==="manual"?" (manual)":method==="photo"?" (photo button — flagged for review)":""}`);
   goScan(q, ph);
 }
 function goScan(q, ph){
@@ -1810,7 +1810,7 @@ function openScanner(){
     <p class="scanmsg">Starting camera…</p>
     <p class="hint" style="margin:-4px 0 10px">📷 A photo of the tag is saved with each scan.</p>
     <div class="btnrow">
-      <label class="btn primary">📷 Take a photo of the code (flagged)<input type="file" accept="image/*" capture="environment" hidden data-qrphoto></label>
+      <label class="btn primary">📷 Take a photo of the code (flagged for review)<input type="file" accept="image/*" capture="environment" hidden data-qrphoto></label>
       <button class="btn" data-manual>Choose from list</button>
       <button class="btn" data-close>Close</button>
     </div>
