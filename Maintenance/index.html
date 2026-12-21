@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Maintenance">
+<title>Maintenance Checklist</title>
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+<script>
+// Shared task list for the Maintenance Checklist app and the QR tag sheet.
+// If you change tasks here, make the same change to TASKS in Code.gs.
+// Tag text = "NCWM:" + id   (example: NCWM:W1-01)
+
+const WEEK1_ANCHOR = '2026-12-21'; // A Monday that is a Week 1 week. Weeks alternate from here.
+
+const TASKS = [
+  // ---------------- WEEK 1 ----------------
+  { id: 'W1-01', week: 1, day: 1, n: 1,  task: 'Air compressor: drain water from tanks, check oil level. Check portable air tanks outside and start', room: 'Room 305 (portable tanks outside NE Door 17)' },
+  { id: 'W1-02', week: 1, day: 1, n: 2,  task: 'Flocculators: check idler, pulley, and lights', room: 'Room 123' },
+  { id: 'W1-03', week: 1, day: 1, n: 3,  task: 'Rapid mixers: check lights, grease bearings', room: 'Room 123' },
+  { id: 'W1-04', week: 1, day: 2, n: 4,  task: 'Alum injection pumps: check for leaks, oil level', room: 'Lower Room 304' },
+  { id: 'W1-05', week: 1, day: 2, n: 5,  task: 'Polymer pumps: check for leaks, oil level', room: 'Lower Room 304' },
+  { id: 'W1-06', week: 1, day: 2, n: 6,  task: 'Fluoride pumps: check for leaks, oil level', room: 'Lower Room 304' },
+  { id: 'W1-07', week: 1, day: 3, n: 7,  task: 'Abbott pumps 1-4: check oil level', room: 'Room 303 (upper raw water room)' },
+  { id: 'W1-08', week: 1, day: 3, n: 8,  task: 'City pumps 5-8: check oil level, grease', room: 'Room 303 (upper raw water room)' },
+  { id: 'W1-09', week: 1, day: 4, n: 9,  task: 'High lift pumps 9-12: check oil level', room: 'Room 403' },
+  { id: 'W1-10', week: 1, day: 4, n: 10, task: 'Wash water pumps 14-15: check oil level', room: 'Room 412' },
+  { id: 'W1-11', week: 1, day: 5, n: 11, task: 'Pump 13: grease bearings', room: 'Room 411' },
+  { id: 'W1-12', week: 1, day: 5, n: 12, task: 'Sanitary pumps: grease bearings', room: 'Room 107 (Garage)' },
+  // ---------------- WEEK 2 ----------------
+  { id: 'W2-01', week: 2, day: 1, n: 1,  task: 'Sump pumps: check', room: 'Rooms 403, 404, 408, 500, 501' },
+  { id: 'W2-02', week: 2, day: 1, n: 2,  task: 'Sludge pumps: grease', room: 'Room 408 (NE sludge pump room)' },
+  { id: 'W2-03', week: 2, day: 1, n: 3,  task: 'Flights gear drive: grease', room: 'Room 200 (wash water/sludge storage)' },
+  { id: 'W2-04', week: 2, day: 2, n: 4,  task: 'Centrifuge: grease bearing, turn shaft', room: 'Room 200 (wash water/sludge)' },
+  { id: 'W2-05', week: 2, day: 2, n: 5,  task: 'Boiler room pumps: check', room: 'Rooms 305 + 401' },
+  { id: 'W2-06', week: 2, day: 3, n: 6,  task: 'Cargo motor (front office): grease bearing', room: 'Room 101' },
+  { id: 'W2-07', week: 2, day: 3, n: 7,  task: 'HVAC system: grease bearing', room: 'Roof' },
+  { id: 'W2-08', week: 2, day: 3, n: 8,  task: 'New PEHV dehumidifier: grease bearing', room: 'Room 105' },
+  { id: 'W2-09', week: 2, day: 4, n: 9,  task: 'Chlorine room heater motor: lubricate', room: 'Rooms 306 + 307, Doors 13 + 14' },
+  { id: 'W2-10', week: 2, day: 4, n: 10, task: 'Chlorine room louvers: lubricate', room: 'Rooms 306 + 307, Doors 13 + 14' },
+  { id: 'W2-11', week: 2, day: 4, n: 11, task: 'Chlorine room exhaust fan: lubricate', room: 'Rooms 306 + 307, Doors 13 + 14' },
+  { id: 'W2-12', week: 2, day: 5, n: 12, task: 'Eyewash stations, chemical area: check', room: 'Lower Room 304' },
+  { id: 'W2-13', week: 2, day: 5, n: 13, task: 'Emergency lighting: check', room: '' },
+];
+
+const DAY_NAMES = ['', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+</script>
+<style>
+  :root { --navy:#1f3b63; --ok:#1e7d3a; --prob:#c0392b; --late:#c77700; --bg:#f3f5f8; --line:#d6dce4; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:-apple-system, system-ui, sans-serif; background:var(--bg); color:#1a1a1a; font-size:17px; }
+  header { background:var(--navy); color:#fff; padding:14px 18px calc(14px) 18px; padding-top:max(14px, env(safe-area-inset-top)); display:flex; flex-wrap:wrap; gap:10px 18px; align-items:center; }
+  header h1 { font-size:21px; margin:0; flex:1 1 auto; }
+  header .wk { font-weight:600; background:rgba(255,255,255,.15); padding:6px 10px; border-radius:8px; }
+  header select { font-size:17px; padding:6px 8px; border-radius:8px; border:none; }
+  #sync { font-size:14px; opacity:.9; }
+  main { padding:16px; max-width:900px; margin:0 auto; }
+  .bigbtn { display:block; width:100%; padding:20px; font-size:22px; font-weight:700; color:#fff; background:var(--navy); border:none; border-radius:14px; margin-bottom:16px; }
+  .bigbtn:disabled { opacity:.45; }
+  .day { background:#fff; border:1px solid var(--line); border-radius:12px; margin-bottom:12px; overflow:hidden; }
+  .day h2 { margin:0; font-size:16px; padding:10px 14px; background:#e8edf4; display:flex; justify-content:space-between; }
+  .day.today h2 { background:#d4e3f7; }
+  .task { display:flex; gap:12px; align-items:flex-start; padding:12px 14px; border-top:1px solid var(--line); }
+  .task:first-of-type { border-top:none; }
+  .num { font-weight:700; min-width:26px; color:#555; }
+  .tbody { flex:1; }
+  .room { color:#555; font-size:15px; margin-top:2px; }
+  .badge { font-size:13px; font-weight:700; padding:5px 9px; border-radius:999px; white-space:nowrap; color:#fff; background:#8a94a3; }
+  .b-ok { background:var(--ok); } .b-prob { background:var(--prob); } .b-late { background:var(--late); } .b-due { background:var(--navy); } .b-over { background:#7a1f1f; } .b-wait { background:#6b4fa0; }
+  .meta { font-size:13px; color:#666; margin-top:3px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:14px; }
+  textarea { width:100%; font-size:17px; padding:10px; border-radius:10px; border:1px solid var(--line); min-height:80px; font-family:inherit; }
+  .btn { font-size:18px; font-weight:600; padding:12px 18px; border-radius:10px; border:none; background:var(--navy); color:#fff; }
+  .btn.sec { background:#e2e7ee; color:#1a1a1a; }
+  /* overlay */
+  #overlay { position:fixed; inset:0; background:#000; display:none; flex-direction:column; z-index:10; }
+  #overlay.on { display:flex; }
+  #camwrap { position:relative; flex:1; min-height:0; display:flex; align-items:center; justify-content:center; background:#000; }
+  #video, #still { max-width:100%; max-height:100%; }
+  #still { display:none; }
+  #reticle { position:absolute; width:55vmin; height:55vmin; border:4px solid rgba(255,255,255,.85); border-radius:18px; pointer-events:none; }
+  #panel { background:#fff; padding:14px 16px; padding-bottom:max(14px, env(safe-area-inset-bottom)); max-height:60vh; overflow:auto; }
+  #panel h3 { margin:0 0 4px; font-size:19px; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; margin-top:12px; }
+  .choice { flex:1; padding:16px; font-size:20px; font-weight:700; border-radius:12px; border:3px solid var(--line); background:#fff; }
+  .choice.sel-ok { border-color:var(--ok); background:#e3f3e8; color:var(--ok); }
+  .choice.sel-prob { border-color:var(--prob); background:#fbe5e2; color:var(--prob); }
+  #msg { color:#fff; text-align:center; padding:10px; font-size:17px; background:#222; }
+  #msg.err { background:var(--prob); }
+  .hint { font-size:14px; color:#666; }
+  #toast { position:fixed; left:50%; bottom:30px; transform:translateX(-50%); background:#222; color:#fff; padding:12px 18px; border-radius:10px; display:none; z-index:20; font-size:16px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Maintenance Checklist</h1>
+  <span class="wk" id="weekLabel">Week –</span>
+  <label>Initials
+    <select id="initials"><option value="">–</option></select>
+  </label>
+  <span id="sync"></span>
+</header>
+
+<main>
+  <button class="bigbtn" id="scanBtn">Scan QR Tag</button>
+  <div id="list"></div>
+
+  <div class="card">
+    <strong>Comments – outstanding problems throughout the plant</strong>
+    <textarea id="comment" placeholder="Anything outside the checklist that needs attention"></textarea>
+    <div class="row"><button class="btn" id="commentBtn">Send Comment</button></div>
+  </div>
+  <p class="hint">Date, time and initials are filled in automatically. A photo is required on each item. Tasks can be done later in the week; they show as late on the weekly report.</p>
+</main>
+
+<div id="overlay">
+  <div id="msg">Point the camera at the equipment's QR tag</div>
+  <div id="camwrap">
+    <video id="video" playsinline muted autoplay></video>
+    <img id="still" alt="Photo">
+    <div id="reticle"></div>
+  </div>
+  <div id="panel">
+    <div id="scanPanel">
+      <div class="row"><button class="btn sec" id="cancelScan" style="flex:1">Cancel</button></div>
+    </div>
+    <div id="formPanel" style="display:none">
+      <h3 id="fTask"></h3>
+      <div class="room" id="fRoom"></div>
+      <div class="meta" id="fStamp"></div>
+      <div class="row">
+        <button class="btn" id="photoBtn" style="flex:1">📷 Take Photo</button>
+        <button class="btn sec" id="retakeBtn" style="flex:1;display:none">Retake</button>
+      </div>
+      <div class="row">
+        <button class="choice" id="okBtn">OK</button>
+        <button class="choice" id="probBtn">Problem</button>
+      </div>
+      <div style="margin-top:12px">
+        <textarea id="notes" placeholder="Problem / Notes (required for Problem)"></textarea>
+      </div>
+      <div class="row">
+        <button class="btn sec" id="cancelForm" style="flex:1">Cancel</button>
+        <button class="btn" id="saveBtn" style="flex:2">Save</button>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="toast"></div>
+<canvas id="scanCanvas" style="display:none"></canvas>
+
+<script>
+// ===================== SETTINGS =====================
+const CONFIG = {
+  // Web app URL from the "Maintenance Checklist" Apps Script deployment (ends in /exec)
+  SCRIPT_URL: 'https://script.google.com/macros/s/AKfycby4UcG8TDgozz5-Co51ECxOIAYPu_A2SmaO2rx6dhBcrVcSS8kWurOhw4QFjCrCf88-VA/exec',
+  // Must match SHARED_KEY in Code.gs
+  SHARED_KEY: 'ncw-maint-2026',
+  // Initials in the dropdown
+  INITIALS: ['FR', 'TC'],
+  PHOTO_MAX: 1600,      // longest side of saved photo, px
+  PHOTO_QUALITY: 0.8,
+};
+// ====================================================
+
+const $ = id => document.getElementById(id);
+const pad = n => String(n).padStart(2, '0');
+const ymd = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const hm = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const isoDay = d => (d.getDay() + 6) % 7 + 1; // Mon=1..Sun=7
+
+function weekInfo(date) {
+  const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const monday = new Date(d); monday.setDate(d.getDate() - (isoDay(d) - 1));
+  const [y, m, dd] = WEEK1_ANCHOR.split('-').map(Number);
+  const anchor = new Date(y, m - 1, dd);
+  const weeks = Math.round((monday - anchor) / (7 * 864e5));
+  return { weekStart: ymd(monday), weekNum: (((weeks % 2) + 2) % 2) === 0 ? 1 : 2, monday };
+}
+
+let WK = weekInfo(new Date());
+let done = {};       // taskId -> latest entry from server
+let current = null;  // task being recorded
+let photoData = null;
+let thumbData = null;
+let status = null;
+let stream = null;
+let scanning = false;
+
+// ---------- initials ----------
+const sel = $('initials');
+CONFIG.INITIALS.forEach(i => sel.add(new Option(i, i)));
+sel.value = localStorage.getItem('maintInitials') || '';
+sel.onchange = () => { localStorage.setItem('maintInitials', sel.value); render(); };
+
+function toast(t, ms = 2500) { const e = $('toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(e._t); e._t = setTimeout(() => e.style.display = 'none', ms); }
+
+// ---------- offline queue (IndexedDB) ----------
+function db() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('maintQueue', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('q', { keyPath: 'qid', autoIncrement: true });
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+}
+async function qAll() { const d = await db(); return new Promise(r => { const out = []; d.transaction('q').objectStore('q').openCursor().onsuccess = e => { const c = e.target.result; if (c) { out.push(c.value); c.continue(); } else r(out); }; }); }
+async function qAdd(v) { const d = await db(); return new Promise(r => { const t = d.transaction('q', 'readwrite'); t.objectStore('q').add(v); t.oncomplete = r; }); }
+async function qDel(k) { const d = await db(); return new Promise(r => { const t = d.transaction('q', 'readwrite'); t.objectStore('q').delete(k); t.oncomplete = r; }); }
+
+async function post(body) {
+  const r = await fetch(CONFIG.SCRIPT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) });
+  const j = await r.json();
+  if (!j.ok) throw new Error(j.error || 'Upload failed');
+  return j;
+}
+
+let flushing = false;
+async function flush() {
+  if (flushing) return; flushing = true;
+  try {
+    for (const item of await qAll()) {
+      const { qid, ...body } = item;
+      try { await post(body); await qDel(qid); }
+      catch (e) { break; }
+    }
+  } finally { flushing = false; await refresh(); }
+}
+
+async function refresh() {
+  WK = weekInfo(new Date());
+  const pending = await qAll();
+  if (CONFIG.SCRIPT_URL.startsWith('http')) {
+    try {
+      const r = await fetch(`${CONFIG.SCRIPT_URL}?action=status&key=${encodeURIComponent(CONFIG.SHARED_KEY)}&weekStart=${WK.weekStart}`);
+      const j = await r.json();
+      if (j.ok) { done = j.entries || {}; localStorage.setItem('maintDone', JSON.stringify({ weekStart: WK.weekStart, done })); }
+    } catch (e) {
+      const c = JSON.parse(localStorage.getItem('maintDone') || 'null');
+      done = (c && c.weekStart === WK.weekStart) ? c.done : {};
+    }
+  }
+  // pending (not yet uploaded) entries for this week
+  pending.filter(p => p.type === 'task' && p.weekStart === WK.weekStart).forEach(p => { done[p.taskId] = { ...p, pending: true }; });
+  $('sync').textContent = pending.length ? `⚠︎ ${pending.length} waiting to upload` : '✓ Synced';
+  render();
+}
+
+function render() {
+  $('weekLabel').textContent = `Week ${WK.weekNum} · week of ${WK.monday.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
+  $('scanBtn').disabled = !sel.value;
+  $('scanBtn').textContent = sel.value ? 'Scan QR Tag' : 'Pick your initials first';
+  const today = isoDay(new Date());
+  const tasks = TASKS.filter(t => t.week === WK.weekNum);
+  let html = '';
+  for (let day = 1; day <= 5; day++) {
+    const dt = tasks.filter(t => t.day === day);
+    const left = dt.filter(t => !done[t.id]).length;
+    html += `<div class="day ${day === today ? 'today' : ''}"><h2><span>${DAY_NAMES[day]}${day === today ? ' (today)' : ''}</span><span>${left ? left + ' left' : 'All done'}</span></h2>`;
+    for (const t of dt) {
+      const e = done[t.id];
+      let badge;
+      if (e) {
+        const cls = e.pending ? 'b-wait' : e.status === 'Problem' ? 'b-prob' : 'b-ok';
+        badge = `<span class="badge ${cls}">${e.pending ? 'Uploading' : e.status}${e.late ? ' · Late' : ''}</span>`;
+      } else if (day === today) badge = '<span class="badge b-due">Due today</span>';
+      else if (day < today) badge = '<span class="badge b-over">Overdue</span>';
+      else badge = '<span class="badge">Upcoming</span>';
+      const meta = e ? `<div class="meta">${e.date} ${e.time} · ${e.initials}${e.notes ? ' · ' + esc(e.notes) : ''}</div>` : '';
+      html += `<div class="task"><div class="num">${t.n}</div><div class="tbody">${esc(t.task)}<div class="room">${esc(t.room || '')}</div>${meta}</div>${badge}</div>`;
+    }
+    html += '</div>';
+  }
+  $('list').innerHTML = html;
+}
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+// ---------- camera + scanning ----------
+async function openCamera() {
+  if (!sel.value) return toast('Pick your initials first');
+  $('overlay').classList.add('on');
+  showScan();
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+    $('video').srcObject = stream;
+    await $('video').play();
+    scanning = true; requestAnimationFrame(scanLoop);
+  } catch (e) {
+    setMsg('Camera not available: ' + e.message, true);
+  }
+}
+function closeCamera() {
+  scanning = false;
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = null; $('overlay').classList.remove('on');
+}
+function setMsg(t, err) { $('msg').textContent = t; $('msg').className = err ? 'err' : ''; }
+function showScan() {
+  current = null; photoData = null; status = null;
+  $('scanPanel').style.display = ''; $('formPanel').style.display = 'none';
+  $('reticle').style.display = ''; $('video').style.display = ''; $('still').style.display = 'none';
+  setMsg('Point the camera at the equipment\'s QR tag');
+}
+
+const sc = $('scanCanvas'), sctx = sc.getContext('2d', { willReadFrequently: true });
+let lastBad = 0;
+function scanLoop() {
+  if (!scanning) return;
+  const v = $('video');
+  if (v.readyState >= 2 && v.videoWidth) {
+    const scale = Math.min(1, 800 / Math.max(v.videoWidth, v.videoHeight));
+    sc.width = v.videoWidth * scale; sc.height = v.videoHeight * scale;
+    sctx.drawImage(v, 0, 0, sc.width, sc.height);
+    const code = jsQR(sctx.getImageData(0, 0, sc.width, sc.height).data, sc.width, sc.height, { inversionAttempts: 'dontInvert' });
+    if (code && code.data) { if (handleTag(code.data.trim())) return; }
+  }
+  requestAnimationFrame(scanLoop);
+}
+
+function handleTag(text) {
+  const m = text.match(/NCWM:(W[12]-\d{2})/);
+  const now = Date.now();
+  if (!m) { if (now - lastBad > 2000) { setMsg('That is not a maintenance tag', true); lastBad = now; } return false; }
+  const t = TASKS.find(x => x.id === m[1]);
+  if (!t) { setMsg('Unknown tag ' + m[1], true); return false; }
+  if (t.week !== WK.weekNum) {
+    if (now - lastBad > 2000) { setMsg(`That is a Week ${t.week} task. This is Week ${WK.weekNum}.`, true); lastBad = now; }
+    return false;
+  }
+  scanning = false;
+  if (navigator.vibrate) navigator.vibrate(80);
+  startForm(t);
+  return true;
+}
+
+function startForm(t) {
+  current = t; photoData = null; status = null;
+  $('scanPanel').style.display = 'none'; $('formPanel').style.display = '';
+  $('reticle').style.display = 'none';
+  $('fTask').textContent = `#${t.n} ${t.task}`;
+  $('fRoom').textContent = `${DAY_NAMES[t.day]}${t.room ? ' · ' + t.room : ''}`;
+  const d = new Date();
+  $('fStamp').textContent = `${d.toLocaleDateString()} ${hm(d)} · ${sel.value}` + (isoDay(d) > t.day ? ' · LATE' : '') + (done[t.id] ? ' · already done this week, this will replace it' : '');
+  $('notes').value = '';
+  $('okBtn').className = 'choice'; $('probBtn').className = 'choice';
+  $('photoBtn').style.display = ''; $('retakeBtn').style.display = 'none';
+  setMsg('Tag scanned ✓  Now take a photo of the equipment');
+}
+
+function takePhoto() {
+  const v = $('video');
+  if (!v.videoWidth) return toast('Camera not ready');
+  const s = Math.min(1, CONFIG.PHOTO_MAX / Math.max(v.videoWidth, v.videoHeight));
+  const c = document.createElement('canvas');
+  c.width = Math.round(v.videoWidth * s); c.height = Math.round(v.videoHeight * s);
+  const ctx = c.getContext('2d');
+  ctx.drawImage(v, 0, 0, c.width, c.height);
+  // stamp
+  const d = new Date(), label = `${current.id}  ${d.toLocaleDateString()} ${hm(d)}  ${sel.value}`;
+  ctx.font = `${Math.round(c.height / 28)}px -apple-system, sans-serif`;
+  const w = ctx.measureText(label).width, h = Math.round(c.height / 22);
+  ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(0, c.height - h, w + 24, h);
+  ctx.fillStyle = '#fff'; ctx.fillText(label, 12, c.height - h * 0.28);
+  photoData = c.toDataURL('image/jpeg', CONFIG.PHOTO_QUALITY);
+  // small copy for the email report
+  const ts = 480 / Math.max(c.width, c.height), tc = document.createElement('canvas');
+  tc.width = Math.round(c.width * ts); tc.height = Math.round(c.height * ts);
+  tc.getContext('2d').drawImage(c, 0, 0, tc.width, tc.height);
+  thumbData = tc.toDataURL('image/jpeg', 0.75);
+  $('still').src = photoData; $('still').style.display = ''; $('video').style.display = 'none';
+  $('photoBtn').style.display = 'none'; $('retakeBtn').style.display = '';
+  setMsg('Photo taken ✓  Mark OK or Problem');
+}
+function retake() {
+  photoData = null; $('still').style.display = 'none'; $('video').style.display = '';
+  $('photoBtn').style.display = ''; $('retakeBtn').style.display = 'none';
+  setMsg('Take a photo of the equipment');
+}
+function choose(s) {
+  status = s;
+  $('okBtn').className = 'choice' + (s === 'OK' ? ' sel-ok' : '');
+  $('probBtn').className = 'choice' + (s === 'Problem' ? ' sel-prob' : '');
+}
+
+async function save() {
+  if (!photoData) return toast('A photo is required');
+  if (!status) return toast('Mark OK or Problem');
+  const notes = $('notes').value.trim();
+  if (status === 'Problem' && !notes) return toast('Add a note describing the problem');
+  const d = new Date();
+  const t = current;
+  const entry = {
+    type: 'task', key: CONFIG.SHARED_KEY,
+    taskId: t.id, weekNum: t.week, weekStart: WK.weekStart, day: t.day,
+    task: t.task, room: t.room,
+    date: ymd(d), time: hm(d), initials: sel.value,
+    status, notes, late: isoDay(d) > t.day,
+    clientTs: d.toISOString(), photo: photoData, thumb: thumbData,
+  };
+  $('saveBtn').disabled = true;
+  try {
+    await qAdd(entry);
+    closeCamera();
+    toast('Saved');
+    await refresh();
+    flush();
+  } catch (e) { toast('Could not save: ' + e.message, 4000); }
+  finally { $('saveBtn').disabled = false; }
+}
+
+async function sendComment() {
+  const text = $('comment').value.trim();
+  if (!text) return;
+  if (!sel.value) return toast('Pick your initials first');
+  const d = new Date();
+  await qAdd({ type: 'comment', key: CONFIG.SHARED_KEY, weekStart: WK.weekStart, weekNum: WK.weekNum, date: ymd(d), time: hm(d), initials: sel.value, notes: text, clientTs: d.toISOString() });
+  $('comment').value = '';
+  toast('Comment saved');
+  flush();
+}
+
+$('scanBtn').onclick = openCamera;
+$('cancelScan').onclick = closeCamera;
+$('cancelForm').onclick = closeCamera;
+$('photoBtn').onclick = takePhoto;
+$('retakeBtn').onclick = retake;
+$('okBtn').onclick = () => choose('OK');
+$('probBtn').onclick = () => choose('Problem');
+$('saveBtn').onclick = save;
+$('commentBtn').onclick = sendComment;
+window.addEventListener('online', flush);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) flush(); });
+
+render();
+if (!CONFIG.SCRIPT_URL.startsWith('http')) $('sync').textContent = 'Not connected: set SCRIPT_URL';
+else flush();
+setInterval(flush, 60000);
+</script>
+</body>
+</html>

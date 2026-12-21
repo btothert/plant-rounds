@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Maintenance QR Tags</title>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script>
+// Shared task list for the Maintenance Checklist app and the QR tag sheet.
+// If you change tasks here, make the same change to TASKS in Code.gs.
+// Tag text = "NCWM:" + id   (example: NCWM:W1-01)
+
+const WEEK1_ANCHOR = '2026-12-21'; // A Monday that is a Week 1 week. Weeks alternate from here.
+
+const TASKS = [
+  // ---------------- WEEK 1 ----------------
+  { id: 'W1-01', week: 1, day: 1, n: 1,  task: 'Air compressor: drain water from tanks, check oil level. Check portable air tanks outside and start', room: 'Room 305 (portable tanks outside NE Door 17)' },
+  { id: 'W1-02', week: 1, day: 1, n: 2,  task: 'Flocculators: check idler, pulley, and lights', room: 'Room 123' },
+  { id: 'W1-03', week: 1, day: 1, n: 3,  task: 'Rapid mixers: check lights, grease bearings', room: 'Room 123' },
+  { id: 'W1-04', week: 1, day: 2, n: 4,  task: 'Alum injection pumps: check for leaks, oil level', room: 'Lower Room 304' },
+  { id: 'W1-05', week: 1, day: 2, n: 5,  task: 'Polymer pumps: check for leaks, oil level', room: 'Lower Room 304' },
+  { id: 'W1-06', week: 1, day: 2, n: 6,  task: 'Fluoride pumps: check for leaks, oil level', room: 'Lower Room 304' },
+  { id: 'W1-07', week: 1, day: 3, n: 7,  task: 'Abbott pumps 1-4: check oil level', room: 'Room 303 (upper raw water room)' },
+  { id: 'W1-08', week: 1, day: 3, n: 8,  task: 'City pumps 5-8: check oil level, grease', room: 'Room 303 (upper raw water room)' },
+  { id: 'W1-09', week: 1, day: 4, n: 9,  task: 'High lift pumps 9-12: check oil level', room: 'Room 403' },
+  { id: 'W1-10', week: 1, day: 4, n: 10, task: 'Wash water pumps 14-15: check oil level', room: 'Room 412' },
+  { id: 'W1-11', week: 1, day: 5, n: 11, task: 'Pump 13: grease bearings', room: 'Room 411' },
+  { id: 'W1-12', week: 1, day: 5, n: 12, task: 'Sanitary pumps: grease bearings', room: 'Room 107 (Garage)' },
+  // ---------------- WEEK 2 ----------------
+  { id: 'W2-01', week: 2, day: 1, n: 1,  task: 'Sump pumps: check', room: 'Rooms 403, 404, 408, 500, 501' },
+  { id: 'W2-02', week: 2, day: 1, n: 2,  task: 'Sludge pumps: grease', room: 'Room 408 (NE sludge pump room)' },
+  { id: 'W2-03', week: 2, day: 1, n: 3,  task: 'Flights gear drive: grease', room: 'Room 200 (wash water/sludge storage)' },
+  { id: 'W2-04', week: 2, day: 2, n: 4,  task: 'Centrifuge: grease bearing, turn shaft', room: 'Room 200 (wash water/sludge)' },
+  { id: 'W2-05', week: 2, day: 2, n: 5,  task: 'Boiler room pumps: check', room: 'Rooms 305 + 401' },
+  { id: 'W2-06', week: 2, day: 3, n: 6,  task: 'Cargo motor (front office): grease bearing', room: 'Room 101' },
+  { id: 'W2-07', week: 2, day: 3, n: 7,  task: 'HVAC system: grease bearing', room: 'Roof' },
+  { id: 'W2-08', week: 2, day: 3, n: 8,  task: 'New PEHV dehumidifier: grease bearing', room: 'Room 105' },
+  { id: 'W2-09', week: 2, day: 4, n: 9,  task: 'Chlorine room heater motor: lubricate', room: 'Rooms 306 + 307, Doors 13 + 14' },
+  { id: 'W2-10', week: 2, day: 4, n: 10, task: 'Chlorine room louvers: lubricate', room: 'Rooms 306 + 307, Doors 13 + 14' },
+  { id: 'W2-11', week: 2, day: 4, n: 11, task: 'Chlorine room exhaust fan: lubricate', room: 'Rooms 306 + 307, Doors 13 + 14' },
+  { id: 'W2-12', week: 2, day: 5, n: 12, task: 'Eyewash stations, chemical area: check', room: 'Lower Room 304' },
+  { id: 'W2-13', week: 2, day: 5, n: 13, task: 'Emergency lighting: check', room: '' },
+];
+
+const DAY_NAMES = ['', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+</script>
+<style>
+  body { font-family:-apple-system, system-ui, sans-serif; margin:0.4in; }
+  h1 { font-size:18px; margin:0 0 4px; }
+  p { margin:0 0 12px; font-size:13px; color:#555; }
+  .grid { display:grid; grid-template-columns:repeat(3, 1fr); gap:0.15in; }
+  .tag { border:2px solid #1f3b63; border-radius:10px; padding:8px; text-align:center; break-inside:avoid; page-break-inside:avoid; }
+  .tag .hd { background:#1f3b63; color:#fff; font-weight:700; font-size:13px; padding:3px; border-radius:5px; }
+  .tag svg { width:1.6in; height:1.6in; display:block; margin:6px auto; }
+  .tag .t { font-size:12px; font-weight:600; min-height:30px; }
+  .tag .r { font-size:11px; color:#444; }
+  .tag .id { font-size:10px; color:#888; margin-top:2px; }
+  .wk { grid-column:1/-1; font-weight:700; font-size:16px; margin-top:8px; break-before:page; }
+  .wk:first-child { break-before:auto; }
+  @media print { p, button { display:none; } body { margin:0.3in; } }
+</style>
+</head>
+<body>
+<h1>North Chicago Water: Maintenance Checklist QR Tags</h1>
+<p>Print on label or card stock, laminate, and mount one at each piece of equipment. <button onclick="print()">Print</button></p>
+<div class="grid" id="grid"></div>
+<script>
+const g = document.getElementById('grid');
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+[1, 2].forEach(w => {
+  g.insertAdjacentHTML('beforeend', `<div class="wk">Week ${w}</div>`);
+  TASKS.filter(t => t.week === w).forEach(t => {
+    const qr = qrcode(0, 'M'); qr.addData('NCWM:' + t.id); qr.make();
+    g.insertAdjacentHTML('beforeend', `<div class="tag">
+      <div class="hd">WEEK ${t.week} · ${DAY_NAMES[t.day].toUpperCase()} · #${t.n}</div>
+      ${qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true })}
+      <div class="t">${esc(t.task.split(':')[0])}</div>
+      <div class="r">${esc(t.room || '')}</div>
+      <div class="id">NCWM:${t.id}</div></div>`);
+  });
+});
+</script>
+</body>
+</html>
