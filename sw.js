@@ -2,7 +2,7 @@
    Keeps a copy of the app on the iPad so it opens with no Wi-Fi.
    When online, it checks for a newer version first (up to 3 seconds), then falls back to the saved copy.
    Change VERSION whenever you upload a new index.html, so old copies are cleaned up. */
-const VERSION = "rounds-v59";
+const VERSION = "rounds-v60";
 const APP_FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon-180.png", "./icon-192.png", "./icon-512.png"];
 const QR_READER = [
   "https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js",
@@ -30,7 +30,7 @@ self.addEventListener("activate", event => {
 
 function timeout(ms) { return new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), ms)); }
 
-self.addEventListener("fetch", event => {
+self.addEventListener("fetch", event => {if (new URL(event.request.url).pathname.includes('/Maintenance/')) return;
   const req = event.request;
   if (req.method !== "GET") return;
   const url = new URL(req.url);
