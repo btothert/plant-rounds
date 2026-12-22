@@ -18,11 +18,11 @@ const TASKS = [
   // ---------------- WEEK 1 ----------------
   { id: 'W1-01', week: 1, day: 1, n: 1,  task: 'Air compressor: drain water from tanks, check oil level. Check portable air tanks outside and start', room: 'Room 305 (portable tanks outside NE Door 17)' },
   { id: 'W1-02', week: 1, day: 1, n: 2,  task: 'Flocculators: check idler, pulley, and lights', room: 'Room 123' },
-  { id: 'W1-03', week: 1, day: 1, n: 3,  task: 'Rapid mixers: check lights, grease bearings', room: 'Room 123' },
+  { id: 'W1-03', week: 1, day: 1, n: 3,  task: 'Rapid mixers: check lights, grease bearings', room: 'Outside north' },
   { id: 'W1-04', week: 1, day: 2, n: 4,  task: 'Alum injection pumps: check for leaks, oil level', room: 'Lower Room 304' },
   { id: 'W1-05', week: 1, day: 2, n: 5,  task: 'Polymer pumps: check for leaks, oil level', room: 'Lower Room 304' },
   { id: 'W1-06', week: 1, day: 2, n: 6,  task: 'Fluoride pumps: check for leaks, oil level', room: 'Lower Room 304' },
-  { id: 'W1-07', week: 1, day: 3, n: 7,  task: 'Abbott pumps 1-4: check oil level', room: 'Room 303 (upper raw water room)' },
+  { id: 'W1-07', week: 1, day: 3, n: 7,  task: 'AbbVie pumps 1-4: check oil level', room: 'Room 303 (upper raw water room)' },
   { id: 'W1-08', week: 1, day: 3, n: 8,  task: 'City pumps 5-8: check oil level, grease', room: 'Room 303 (upper raw water room)' },
   { id: 'W1-09', week: 1, day: 4, n: 9,  task: 'High lift pumps 9-12: check oil level', room: 'Room 403' },
   { id: 'W1-10', week: 1, day: 4, n: 10, task: 'Wash water pumps 14-15: check oil level', room: 'Room 412' },
@@ -43,6 +43,19 @@ const TASKS = [
   { id: 'W2-12', week: 2, day: 5, n: 12, task: 'Eyewash stations, chemical area: check', room: 'Lower Room 304' },
   { id: 'W2-13', week: 2, day: 5, n: 13, task: 'Emergency lighting: check', room: '' },
 ];
+
+// Items with more than one machine: one shared tag, then a photo and OK/Problem for each machine.
+const UNITS = {
+  'W1-01': ['Compressor #1', 'Compressor #2'],
+  'W1-02': ['Flocc Tank #1', 'Flocc Tank #2'],
+  'W1-03': ['Rapid Mixer Tank #1', 'Rapid Mixer Tank #2'],
+  'W1-07': ['Pump 1', 'Pump 2', 'Pump 3', 'Pump 4'],
+  'W1-08': ['Pump 5', 'Pump 6', 'Pump 7', 'Pump 8'],
+  'W1-09': ['Pump 9', 'Pump 10', 'Pump 11', 'Pump 12'],
+  'W1-10': ['Pump 14', 'Pump 15'],
+  'W2-01': ['Room 403', 'Room 404', 'Room 408', 'Room 500', 'Room 501'],
+};
+TASKS.forEach(t => { t.units = UNITS[t.id] || null; });
 
 const DAY_NAMES = ['', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 </script>
@@ -69,6 +82,10 @@ const DAY_NAMES = ['', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', '
   .tbody { flex:1; }
   .room { color:#555; font-size:18px; margin-top:2px; }
   .badge { font-size:16px; font-weight:700; padding:7px 12px; border-radius:999px; white-space:nowrap; color:#fff; background:#8a94a3; }
+  .b-part { background:#3d6fb6; }
+  .ulist { display:flex; flex-direction:column; gap:10px; margin-top:12px; }
+  .ubtn { display:flex; justify-content:space-between; align-items:center; gap:10px; font-size:22px; font-weight:700; padding:16px 18px; border-radius:12px; border:3px solid var(--line); background:#fff; text-align:left; }
+  .ubtn .badge { font-size:16px; }
   .b-ok { background:var(--ok); } .b-prob { background:var(--prob); } .b-late { background:var(--late); } .b-due { background:var(--navy); } .b-over { background:#7a1f1f; } .b-wait { background:#6b4fa0; }
   .meta { font-size:16px; color:#666; margin-top:3px; }
   .card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:14px; }
@@ -127,6 +144,12 @@ const DAY_NAMES = ['', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', '
     <div id="scanPanel">
       <div class="row"><button class="btn sec" id="cancelScan" style="flex:1">Cancel</button></div>
     </div>
+    <div id="unitPanel" style="display:none">
+      <h3 id="uTask"></h3>
+      <div class="room" id="uRoom"></div>
+      <div class="ulist" id="uList"></div>
+      <div class="row"><button class="btn" id="finishUnits" style="flex:1">Finish</button></div>
+    </div>
     <div id="formPanel" style="display:none">
       <h3 id="fTask"></h3>
       <div class="room" id="fRoom"></div>
@@ -159,8 +182,8 @@ const CONFIG = {
   SCRIPT_URL: 'https://script.google.com/macros/s/AKfycby4UcG8TDgozz5-Co51ECxOIAYPu_A2SmaO2rx6dhBcrVcSS8kWurOhw4QFjCrCf88-VA/exec',
   // Must match SHARED_KEY in Code.gs
   SHARED_KEY: 'ncw-maint-2026',
-  // Initials in the dropdown
-  INITIALS: ['FR', 'OP1', 'OP2'],
+  // Initials in the dropdown: [initials saved on the record, name shown]
+  INITIALS: [['FR', 'Frontarro Rice'], ['OP1', 'Operator 1'], ['OP2', 'Operator 2']],
   // First official day. Before this the app is in training mode (no Overdue, no weekly report).
   START_DATE: '2027-01-04',
   PHOTO_MAX: 1600,      // longest side of saved photo, px
@@ -186,6 +209,8 @@ function weekInfo(date) {
 let WK = weekInfo(new Date());
 let done = {};       // taskId -> latest entry from server
 let current = null;  // task being recorded
+let currentUnit = null; // machine being recorded (for items with units)
+const dkey = (id, unit) => unit ? `${id}|${unit}` : id;
 let photoData = null;
 let thumbData = null;
 let status = null;
@@ -194,7 +219,7 @@ let scanning = false;
 
 // ---------- initials ----------
 const sel = $('initials');
-CONFIG.INITIALS.forEach(i => sel.add(new Option(i, i)));
+CONFIG.INITIALS.forEach(([i, name]) => sel.add(new Option(`${i} – ${name}`, i)));
 sel.value = localStorage.getItem('maintInitials') || '';
 sel.onchange = () => { localStorage.setItem('maintInitials', sel.value); render(); };
 function markInit() { sel.classList.toggle('empty', !sel.value); }
@@ -246,7 +271,7 @@ async function refresh() {
     }
   }
   // pending (not yet uploaded) entries for this week
-  pending.filter(p => p.type === 'task' && p.weekStart === WK.weekStart).forEach(p => { done[p.taskId] = { ...p, pending: true }; });
+  pending.filter(p => p.type === 'task' && p.weekStart === WK.weekStart).forEach(p => { done[dkey(p.taskId, p.unit)] = { ...p, pending: true }; });
   $('sync').textContent = pending.length ? `⚠︎ ${pending.length} waiting to upload` : '✓ Synced';
   render();
 }
@@ -264,24 +289,33 @@ function render() {
   let html = '';
   for (let day = 1; day <= 5; day++) {
     const dt = tasks.filter(t => t.day === day);
-    const left = dt.filter(t => !done[t.id]).length;
+    const left = dt.filter(t => !taskSummary(t).complete).length;
     html += `<div class="day ${day === today && !training ? 'today' : ''}"><h2><span>${DAY_NAMES[day]}${day === today && !training ? ' (today)' : ''}</span><span>${left ? left + ' left' : 'All done'}</span></h2>`;
     for (const t of dt) {
-      const e = done[t.id];
+      const S = taskSummary(t), e = S.entry;
       let badge;
-      if (e) {
-        const cls = e.pending ? 'b-wait' : e.status === 'Problem' ? 'b-prob' : 'b-ok';
-        badge = `<span class="badge ${cls}">${e.pending ? 'Uploading' : e.status}${e.late ? ' · Late' : ''}</span>`;
-      } else if (training) badge = '<span class="badge">Training</span>';
+      if (S.complete) {
+        const cls = S.pending ? 'b-wait' : S.problem ? 'b-prob' : 'b-ok';
+        badge = `<span class="badge ${cls}">${S.pending ? 'Uploading' : S.problem ? 'Problem' : 'OK'}${S.late ? ' · Late' : ''}</span>`;
+      } else if (S.count) badge = `<span class="badge b-part">${S.count} of ${t.units.length}</span>`;
+      else if (training) badge = '<span class="badge">Training</span>';
       else if (day === today) badge = '<span class="badge b-due">Due today</span>';
       else if (day < today) badge = '<span class="badge b-over">Overdue</span>';
       else badge = '<span class="badge">Upcoming</span>';
-      const meta = e ? `<div class="meta">${e.date} ${e.time} · ${e.initials}${e.notes ? ' · ' + esc(e.notes) : ''}</div>` : '';
+      const meta = t.units
+        ? `<div class="meta">${t.units.map(u => { const x = done[dkey(t.id, u)]; return esc(u) + ': ' + (x ? `${x.status === 'Problem' ? '⚠︎ Problem' : '✓'} ${x.time} ${esc(x.initials)}${x.notes ? ' – ' + esc(x.notes) : ''}` : '–'); }).join(' · ')}</div>`
+        : e ? `<div class="meta">${e.date} ${e.time} · ${e.initials}${e.notes ? ' · ' + esc(e.notes) : ''}</div>` : '';
       html += `<div class="task"><div class="num">${t.n}</div><div class="tbody">${esc(t.task)}<div class="room">${esc(t.room || '')}</div>${meta}</div>${badge}</div>`;
     }
     html += '</div>';
   }
   $('list').innerHTML = html;
+}
+function taskSummary(t) {
+  if (!t.units) { const e = done[t.id]; return { complete: !!e, count: e ? 1 : 0, entry: e, pending: e && e.pending, problem: e && e.status === 'Problem', late: e && e.late }; }
+  const es = t.units.map(u => done[dkey(t.id, u)]).filter(Boolean);
+  return { complete: es.length === t.units.length, count: es.length, entry: null,
+           pending: es.some(x => x.pending), problem: es.some(x => x.status === 'Problem'), late: es.some(x => x.late) };
 }
 function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 
@@ -307,7 +341,7 @@ function closeCamera() {
 function setMsg(t, err) { $('msg').textContent = t; $('msg').className = err ? 'err' : ''; }
 function showScan() {
   current = null; photoData = null; status = null;
-  $('scanPanel').style.display = ''; $('formPanel').style.display = 'none';
+  $('scanPanel').style.display = ''; $('formPanel').style.display = 'none'; $('unitPanel').style.display = 'none';
   $('reticle').style.display = ''; $('video').style.display = ''; $('still').style.display = 'none';
   setMsg('Point the camera at the equipment\'s QR tag');
 }
@@ -344,17 +378,38 @@ function handleTag(text) {
 }
 
 function startForm(t) {
-  current = t; photoData = null; status = null;
-  $('scanPanel').style.display = 'none'; $('formPanel').style.display = '';
-  $('reticle').style.display = 'none';
-  $('fTask').textContent = `#${t.n} ${t.task}`;
+  if (t.units) return showUnits(t);
+  openForm(t, null);
+}
+
+function showUnits(t) {
+  current = t; currentUnit = null; photoData = null; status = null;
+  $('scanPanel').style.display = 'none'; $('formPanel').style.display = 'none'; $('unitPanel').style.display = '';
+  $('reticle').style.display = 'none'; $('still').style.display = 'none'; $('video').style.display = '';
+  $('uTask').textContent = `#${t.n} ${t.task}`;
+  $('uRoom').textContent = `${DAY_NAMES[t.day]}${t.room ? ' · ' + t.room : ''}`;
+  $('uList').innerHTML = t.units.map((u, i) => {
+    const x = done[dkey(t.id, u)];
+    const b = x ? `<span class="badge ${x.pending ? 'b-wait' : x.status === 'Problem' ? 'b-prob' : 'b-ok'}">${x.status} ${x.time}</span>` : '<span class="badge">Not done</span>';
+    return `<button class="ubtn" data-i="${i}"><span>${esc(u)}</span>${b}</button>`;
+  }).join('');
+  $('uList').querySelectorAll('.ubtn').forEach(b => b.onclick = () => openForm(t, t.units[+b.dataset.i]));
+  const left = t.units.filter(u => !done[dkey(t.id, u)]).length;
+  setMsg(left ? `Tag scanned ✓  Pick a machine (${left} of ${t.units.length} left)` : 'All machines done ✓  Tap Finish');
+}
+
+function openForm(t, unit) {
+  current = t; currentUnit = unit; photoData = null; status = null;
+  $('scanPanel').style.display = 'none'; $('unitPanel').style.display = 'none'; $('formPanel').style.display = '';
+  $('reticle').style.display = 'none'; $('still').style.display = 'none'; $('video').style.display = '';
+  $('fTask').textContent = `#${t.n} ${t.task}${unit ? ' — ' + unit : ''}`;
   $('fRoom').textContent = `${DAY_NAMES[t.day]}${t.room ? ' · ' + t.room : ''}`;
   const d = new Date();
-  $('fStamp').textContent = `${d.toLocaleDateString()} ${hm(d)} · ${sel.value}` + (isoDay(d) > t.day ? ' · LATE' : '') + (done[t.id] ? ' · already done this week, this will replace it' : '');
+  $('fStamp').textContent = `${d.toLocaleDateString()} ${hm(d)} · ${sel.value}` + (isoDay(d) > t.day ? ' · LATE' : '') + (done[dkey(t.id, unit)] ? ' · already done this week, this will replace it' : '');
   $('notes').value = '';
   $('okBtn').className = 'choice'; $('probBtn').className = 'choice';
   $('photoBtn').style.display = ''; $('retakeBtn').style.display = 'none';
-  setMsg('Tag scanned ✓  Now take a photo of the equipment');
+  setMsg(unit ? `Take a photo of ${unit}` : 'Tag scanned ✓  Now take a photo of the equipment');
 }
 
 function takePhoto() {
@@ -366,7 +421,7 @@ function takePhoto() {
   const ctx = c.getContext('2d');
   ctx.drawImage(v, 0, 0, c.width, c.height);
   // stamp
-  const d = new Date(), label = `${current.id}  ${d.toLocaleDateString()} ${hm(d)}  ${sel.value}`;
+  const d = new Date(), label = `${current.id}${currentUnit ? ' ' + currentUnit : ''}  ${d.toLocaleDateString()} ${hm(d)}  ${sel.value}`;
   ctx.font = `${Math.round(c.height / 28)}px -apple-system, sans-serif`;
   const w = ctx.measureText(label).width, h = Math.round(c.height / 22);
   ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(0, c.height - h, w + 24, h);
@@ -402,7 +457,7 @@ async function save() {
   const entry = {
     type: 'task', key: CONFIG.SHARED_KEY,
     taskId: t.id, weekNum: t.week, weekStart: WK.weekStart, day: t.day,
-    task: t.task, room: t.room,
+    task: t.task, room: t.room, unit: currentUnit || '',
     date: ymd(d), time: hm(d), initials: sel.value,
     status, notes, late: isoDay(d) > t.day,
     clientTs: d.toISOString(), photo: photoData, thumb: thumbData,
@@ -410,9 +465,9 @@ async function save() {
   $('saveBtn').disabled = true;
   try {
     await qAdd(entry);
-    closeCamera();
-    toast('Saved');
+    toast(currentUnit ? `${currentUnit} saved` : 'Saved');
     await refresh();
+    if (t.units) showUnits(t); else closeCamera();
     flush();
   } catch (e) { toast('Could not save: ' + e.message, 4000); }
   finally { $('saveBtn').disabled = false; }
@@ -431,7 +486,8 @@ async function sendComment() {
 
 $('scanBtn').onclick = openCamera;
 $('cancelScan').onclick = closeCamera;
-$('cancelForm').onclick = closeCamera;
+$('cancelForm').onclick = () => current && current.units ? showUnits(current) : closeCamera();
+$('finishUnits').onclick = closeCamera;
 $('photoBtn').onclick = takePhoto;
 $('retakeBtn').onclick = retake;
 $('okBtn').onclick = () => choose('OK');
