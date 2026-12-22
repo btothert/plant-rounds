@@ -970,6 +970,7 @@ function applyLocks(){
 }
 function render(){
   recalc();
+  setTimeout(msgCheck, 400);
   if (lockPrev && (view!=="form" || pageId!==lockPrev)) lockLeaving(lockPrev);
   lockPrev = view==="form" ? pageId : null;
   $("#bottom").style.display = view==="form" ? "" : "none";
@@ -1257,6 +1258,7 @@ function renderHome(){
       <button class="tile" id="recTile"><span class="ti">${TILE_ICONS.rec}</span><span><b>Records</b><small>${records.length} saved on this iPad</small></span></button>
       <button class="tile" id="setTile"><span class="ti">${TILE_ICONS.set}</span><span><b>Settings</b><small>Operators, limits, filters</small></span></button>
     </div>
+    ${msgCard()}
     ${lastHtml}`;
   window.scrollTo({top:0});
 }
@@ -1951,6 +1953,7 @@ async function fetchLake(manual){
     const w = d && d.weather;
     if (w && w.ok){ LS.set("ncw2_wx", w); applyWeather(manual); }
     if (d && d.ok){ LS.set("ncw2_lake", d); applyLake(true); }
+    if (d && Array.isArray(d.messages)){ LS.set("ncw2_msgs", d.messages); msgCheck(); }
     if (view==="form" && pageId==="scada") render();
     if (manual){
       const parts = [];
@@ -1966,6 +1969,42 @@ setInterval(()=>fetchLake(false), 30*60*1000);
 window.addEventListener("online", ()=>fetchLake(false));
 
 /* ============================================================
+   MESSAGES FROM MANAGEMENT — typed on the "Plant Messages" Google Sheet.
+   The iPad picks them up with the lake temperature. Each one pops up once per
+   shift (each round) until its end date; the operator taps "I read it" and
+   that is sent with the round.
+   ============================================================ */
+function activeMsgs(){
+  const t = todayISO();
+  return (LS.get("ncw2_msgs", []) || []).filter(m=>m && m.id && m.text && (!m.start || m.start <= t) && (!m.end || m.end >= t));
+}
+const msgUnread = () => activeMsgs().filter(m=>!(draft.msgRead && draft.msgRead[m.id]));
+let msgOpen = false;
+function msgCheck(){
+  if (msgOpen || !(view==="home" || view==="form") || document.querySelector(".modal")) return;
+  const list = msgUnread(); if (!list.length) return;
+  msgOpen = true;
+  const m = document.createElement("div"); m.className = "modal"; m.style.zIndex = 60;
+  m.innerHTML = `<div class="card" style="max-width:560px"><p style="margin:0 0 10px;font-size:20px;font-weight:800">📢 Message${list.length>1?"s":""} from management</p>
+    ${list.map(x=>`<div style="border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:0 0 10px">
+      <div style="font-size:18px;line-height:1.4;white-space:pre-wrap">${esc(x.text)}</div>
+      <div class="hint" style="margin:6px 0 0">${x.from?"From "+esc(x.from):""}${x.from&&x.start?" · ":""}${x.start?esc(fmtDate(x.start)):""}${x.end?" · until "+esc(fmtDate(x.end)):""}</div></div>`).join("")}
+    <button class="bigbtn" data-msgok style="width:100%">✓ I read ${list.length>1?"them":"it"}</button></div>`;
+  document.body.appendChild(m);
+  m.querySelector("[data-msgok]").addEventListener("click", ()=>{
+    const at = new Date().toISOString(), who = draft.f.incOp || "";
+    draft.msgRead ||= {};
+    list.forEach(x=>{ draft.msgRead[x.id] = {at, text:x.text, from:x.from||"", start:x.start||"", by:who}; });
+    save(); m.remove(); msgOpen = false; if (view==="home") render();
+  });
+}
+function msgCard(){
+  const list = activeMsgs(); if (!list.length) return "";
+  return `<section class="card"><b>📢 Messages from management</b>${list.map(x=>`<div style="margin:10px 0 0;padding:10px 12px;border-radius:10px;background:var(--soft, rgba(10,100,216,.07))">
+    <div style="white-space:pre-wrap">${esc(x.text)}</div><div class="hint" style="margin:4px 0 0">${x.from?"From "+esc(x.from)+" · ":""}${draft.msgRead&&draft.msgRead[x.id]?"✓ Read "+esc(fmtTime(draft.msgRead[x.id].at)):"Not read yet"}</div></div>`).join("")}</section>`;
+}
+
+/* ============================================================
    SEND ROUNDS — each submitted round goes to the Google script
    (Rounds sheet + daily report email). Waits on the iPad until online.
    ============================================================ */
@@ -1974,6 +2013,7 @@ function roundPayload(r){
     type:"round", id:r.id, submitted:r.submitted,
     date:r.f.date||"", shift:r.f.shift||"", prevOp:r.f.prevOp||"", incOp:r.f.incOp||"",
     lake:r.f.lake_f||"", notes:r.f.notes||"", device:r.device||"",
+    msgsRead: Object.values(r.msgRead||{}).map(m=>`${m.from?m.from+": ":""}${String(m.text).slice(0,90)}${String(m.text).length>90?"…":""} — read ${fmtTime(m.at)}`),
     acknowledged: allFields().filter(isAckFlag).map(f=>`${pageById(f.page).tab}: ${f.label} = ${val(f.key)} (${limitText(f)})${ackNote(f)?" — "+ackNote(f):""}`),
     flagged: allFields().filter(isOpFlag).map(f=>`${pageById(f.page).tab}: ${f.label} = ${val(f.key)}`)
       .concat(QR_ITEMS.flatMap(q=>scanIssues(q.id).map(t=>`QR: ${q.name} ${t}`))),

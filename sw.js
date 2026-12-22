@@ -30,7 +30,7 @@ self.addEventListener("activate", event => {
 
 function timeout(ms) { return new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), ms)); }
 
-self.addEventListener("fetch", event => {if (new URL(event.request.url).pathname.includes('/Maintenance/')) return;
+self.addEventListener("fetch", event => {
   const req = event.request;
   if (req.method !== "GET") return;
   const url = new URL(req.url);
