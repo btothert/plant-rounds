@@ -432,7 +432,7 @@ function takePhoto() {
   tc.width = Math.round(c.width * ts); tc.height = Math.round(c.height * ts);
   tc.getContext('2d').drawImage(c, 0, 0, tc.width, tc.height);
   thumbData = tc.toDataURL('image/jpeg', 0.75);
-  $('still').src = photoData; $('still').style.display = ''; $('video').style.display = 'none';
+  $('still').src = photoData; $('still').style.display = 'block'; $('video').style.display = 'none';
   $('photoBtn').style.display = 'none'; $('retakeBtn').style.display = '';
   setMsg('Photo taken ✓  Mark OK or Problem');
 }
