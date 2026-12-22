@@ -161,6 +161,8 @@ const CONFIG = {
   SHARED_KEY: 'ncw-maint-2026',
   // Initials in the dropdown
   INITIALS: ['FR', 'OP1', 'OP2'],
+  // First official day. Before this the app is in training mode (no Overdue, no weekly report).
+  START_DATE: '2027-01-04',
   PHOTO_MAX: 1600,      // longest side of saved photo, px
   PHOTO_QUALITY: 0.8,
 };
@@ -250,24 +252,28 @@ async function refresh() {
 }
 
 function render() {
-  $('weekLabel').textContent = `Week ${WK.weekNum} · week of ${WK.monday.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
+  $('weekLabel').textContent = ymd(new Date()) < CONFIG.START_DATE
+    ? `Training · starts ${new Date(CONFIG.START_DATE + 'T12:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}`
+    : `Week ${WK.weekNum} · week of ${WK.monday.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
   markInit();
   $('scanBtn').disabled = !sel.value;
   $('scanBtn').textContent = sel.value ? 'Scan QR Tag' : 'Pick your initials first';
   const today = isoDay(new Date());
+  const training = ymd(new Date()) < CONFIG.START_DATE;
   const tasks = TASKS.filter(t => t.week === WK.weekNum);
   let html = '';
   for (let day = 1; day <= 5; day++) {
     const dt = tasks.filter(t => t.day === day);
     const left = dt.filter(t => !done[t.id]).length;
-    html += `<div class="day ${day === today ? 'today' : ''}"><h2><span>${DAY_NAMES[day]}${day === today ? ' (today)' : ''}</span><span>${left ? left + ' left' : 'All done'}</span></h2>`;
+    html += `<div class="day ${day === today && !training ? 'today' : ''}"><h2><span>${DAY_NAMES[day]}${day === today && !training ? ' (today)' : ''}</span><span>${left ? left + ' left' : 'All done'}</span></h2>`;
     for (const t of dt) {
       const e = done[t.id];
       let badge;
       if (e) {
         const cls = e.pending ? 'b-wait' : e.status === 'Problem' ? 'b-prob' : 'b-ok';
         badge = `<span class="badge ${cls}">${e.pending ? 'Uploading' : e.status}${e.late ? ' · Late' : ''}</span>`;
-      } else if (day === today) badge = '<span class="badge b-due">Due today</span>';
+      } else if (training) badge = '<span class="badge">Training</span>';
+      else if (day === today) badge = '<span class="badge b-due">Due today</span>';
       else if (day < today) badge = '<span class="badge b-over">Overdue</span>';
       else badge = '<span class="badge">Upcoming</span>';
       const meta = e ? `<div class="meta">${e.date} ${e.time} · ${e.initials}${e.notes ? ' · ' + esc(e.notes) : ''}</div>` : '';
