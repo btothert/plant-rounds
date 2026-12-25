@@ -707,6 +707,7 @@ if (!copyId){ copyId = Math.random().toString(36).slice(2, 6).toUpperCase(); LS.
 const isIcon = () => !!(window.navigator.standalone || (window.matchMedia && matchMedia("(display-mode: standalone)").matches));
 function deviceLabel(){ return `${(settings.ipadName||"").trim() || "Unnamed iPad"} · ${isIcon() ? "home screen icon" : "Safari"} · copy ${copyId}`; }
 let records = LS.get("ncw2_records", []);
+records.forEach(r=>{ if (r.photosSent === "old") delete r.photosSent; });
 /* Saving merges with what's already stored, so a second copy of the app left open
    (another Safari tab, or the icon and Safari) can never wipe out a round saved by the other. */
 function saveRecords(){
@@ -744,8 +745,11 @@ function forgetRecord(id){
   records = records.filter(r=>r.id!==id);
 }
 // pick up rounds saved by another copy of the app whenever this one comes back to the front
-document.addEventListener("visibilitychange", ()=>{ if (!document.hidden){ saveRecords(); if (view==="records" || view==="home") render(); } });
-window.addEventListener("storage", e=>{ if (e.key==="ncw2_records"){ saveRecords(); if (view==="records" || view==="home") render(); } });
+document.addEventListener("visibilitychange", ()=>{ if (!document.hidden){ saveRecords(); const changed = syncDraft(); if (changed || view==="records" || view==="home") render(); } });
+window.addEventListener("pageshow", ()=>{ if (syncDraft()) render(); });
+window.addEventListener("focus", ()=>{ if (syncDraft()) render(); });
+window.addEventListener("storage", e=>{ if (e.key==="ncw2_records"){ saveRecords(); if (view==="records" || view==="home") render(); }
+  if (e.key==="ncw2_draft" && !document.activeElement?.matches?.("input,textarea,select")){ if (syncDraft()) render(); } });
 // Rounds submitted before the daily report existed are marked "old" and only sent if asked.
 if (!LS.get("ncw2_sendInit", false)) { records.forEach(r=>{ if (r.sent===undefined) r.sent="old"; }); saveRecords(); LS.set("ncw2_sendInit", true); }
 let draft = LS.get("ncw2_draft", null) || newDraft();
@@ -770,19 +774,67 @@ function newDraft(){
   if (wx && wx.ok && Date.now() - new Date(wx.observed).getTime() < 3*3600e3){ f.wx_f = String(wx.f); f.wx_wind = wx.wind; f.wx_auto = "1"; }
   return { id: "r"+Date.now().toString(36), started: new Date().toISOString(), f, photos: [], scans: {} };
 }
+/* ---------- Saving the round in progress safely ----------
+   If the app is open twice on one iPad (an old Safari tab, or a copy left asleep in the
+   background), the older one must never write its out-of-date round over the newer one.
+   Every save first looks at what is already saved: if another copy saved something newer,
+   the two are merged (newest value of each item wins, scans and photos are combined), so
+   nothing anyone entered is lost. A copy that comes back to the screen reloads the newest. */
+let draftSeen = (draft && draft._ts) || 0;          // newest saved version this copy knows about
+const photoSig = p => String(p).length + ":" + String(p).slice(-48);
+function mergeDraft(a, b){                         // a = this copy, b = saved by another copy
+  const base = (a._ts||0) >= (b._ts||0) ? a : b, other = base === a ? b : a;
+  const out = Object.assign({}, other, base);
+  const fa = a.f||{}, fb = b.f||{}, ta = a.ft||{}, tb = b.ft||{};
+  out.f = {}; out.ft = {};
+  new Set([...Object.keys(fa), ...Object.keys(fb), ...Object.keys(ta), ...Object.keys(tb)]).forEach(k=>{
+    const x = ta[k]||0, y = tb[k]||0;
+    let v;
+    if (x === y) v = (fa[k] !== undefined && fa[k] !== "") ? fa[k] : fb[k];
+    else v = x > y ? fa[k] : fb[k];
+    if (v !== undefined && v !== "") out.f[k] = v;
+    if (x || y) out.ft[k] = Math.max(x, y);
+  });
+  out.scans = {};
+  new Set([...Object.keys(a.scans||{}), ...Object.keys(b.scans||{})]).forEach(id=>{
+    const seen = new Set(), list = [];
+    [...((a.scans||{})[id]||[]), ...((b.scans||{})[id]||[])].forEach(e=>{ const key = e && (e.t + "|" + (e.ph||"")); if (e && !seen.has(key)){ seen.add(key); list.push(e); } });
+    out.scans[id] = list.sort((p,q)=>String(p.t).localeCompare(String(q.t)));
+  });
+  const del = new Set([...(a.photoDel||[]), ...(b.photoDel||[])]); out.photoDel = [...del].slice(-50);
+  const ps = new Set(); out.photos = [];
+  [...(base.photos||[]), ...(other.photos||[])].forEach(p=>{ const sg = photoSig(p); if (!del.has(sg) && !ps.has(sg)){ ps.add(sg); out.photos.push(p); } });
+  ["msgRead","locked"].forEach(k=>{ if (a[k] || b[k]) out[k] = Object.assign({}, other[k]||{}, base[k]||{}); });
+  if (a.photosSent || b.photosSent) out.photosSent = base.photosSent || other.photosSent;
+  out._ts = Math.max(a._ts||0, b._ts||0);
+  return out;
+}
+function syncDraft(){                              // pick up a newer save made by another copy
+  const disk = LS.get("ncw2_draft", null);
+  if (!disk || !(disk._ts > draftSeen)) return false;
+  const submitted = new Set((LS.get("ncw2_records", [])||[]).map(r=>r.id));
+  if (disk.id === draft.id) draft = mergeDraft(draft, disk);
+  else if (submitted.has(draft.id) || (disk.started||"") > (draft.started||"")) draft = disk;   // ours was submitted, or a newer round was started
+  else { draftSeen = disk._ts; return false; }     // ours is the newer round; keep it
+  draftSeen = disk._ts;
+  return true;
+}
 let saveTimer;
 function save(){
   clearTimeout(saveTimer);
   saveTimer = setTimeout(()=>{
+    syncDraft();
+    draft._ts = Math.max(Date.now(), draftSeen + 1); draftSeen = draft._ts;
     const ok = LS.set("ncw2_draft", draft);
     const el = document.getElementById("saved");
     el.textContent = ok ? "Saved" : "";
-    if(!ok && draft.photos.length) toast("Storage full — remove a photo");
+    storageWarn(!ok);
+    if (!ok) setTimeout(sendRounds, 500);          // upload old photos so their space frees up
     setTimeout(()=>{ el.textContent=""; }, 1200);
   }, 250);
 }
 const val = k => draft.f[k];
-function setVal(k, v){ if(v===""||v==null) delete draft.f[k]; else draft.f[k]=v; save(); }
+function setVal(k, v){ if(v===""||v==null) delete draft.f[k]; else draft.f[k]=v; (draft.ft ||= {})[k] = Date.now(); save(); }
 
 /* visible pages: main flow + details + PF when power = Yes */
 const mainPages = () => PAGES.filter(p=>!p.detail && !p.pf);
@@ -1458,7 +1510,7 @@ function renderRecord(){
     });
     return h;
   });
-  const photos = r.photos.map(p=>`<img src="${p}" style="width:160px;border-radius:10px;margin:6px 6px 0 0">`).join("");
+  const photos = (r.photos||[]).map(p=>`<img src="${p}" style="width:160px;border-radius:10px;margin:6px 6px 0 0">`).join("") + (r.photoCount && !(r.photos||[]).length ? `<p class="hint">📷 ${r.photoCount} photo${r.photoCount>1?"s":""} — saved in Google Drive (Rounds Note Photos) and shown in the morning email.</p>` : "");
   $("#main").innerHTML = `<section class="card">
     <div class="page-title"><h2>${esc(fmtDate(r.f.date))} · <b>${esc(r.f.shift||"?")} shift</b></h2><span class="tag">${esc(r.f.incOp||"")}</span></div>
     ${(()=>{ const pc = recordPct(r), ms = r.missing || recordMissing(r);
@@ -1489,7 +1541,7 @@ function renderRecord(){
 function renderSettings(){
   $("#main").innerHTML = `<section class="card">
     <div class="page-title"><h2><b>Settings</b></h2></div>
-    <div class="field"><label>iPad name</label><div><input class="ctl" id="setIpad" placeholder="e.g. Operator iPad 1" value="${esc(settings.ipadName||"")}" autocomplete="off"><div class="hint">Stamped on every round this iPad submits, so the Google Sheet shows which iPad sent it. This copy: ${esc(isIcon() ? "home screen icon" : "Safari")} · copy ${copyId}</div></div></div>
+    <div class="field"><label>iPad name</label><div><input class="ctl" id="setIpad" placeholder="e.g. Operator iPad 1" value="${esc(settings.ipadName||"")}" autocomplete="off"><div class="hint">Stamped on every round this iPad submits, so the Google Sheet shows which iPad sent it. This copy: ${esc(isIcon() ? "home screen icon" : "Safari")} · copy ${copyId}</div><div class="hint">App storage used: <b>${(storageUsedKB()/1024).toFixed(1)} MB</b> of about 5 MB (Safari's limit for this app, not the iPad's storage)</div></div></div>
     <div class="field"><label>Operators</label><div><textarea class="ctl" id="setOps" style="min-height:150px">${esc(settings.operators.join("\n"))}</textarea><div class="hint">One name per line. Used in the operator dropdowns.</div></div></div>
     <div class="field"><label>Out-of-service filters</label><div><input class="ctl" id="setOos" value="${esc(settings.oosFilters.join(", "))}"><div class="hint">Filter numbers, separated by commas. These show as OOS on the NTU page.</div></div></div>
     <div class="field"><label>Google script link</label><div><input class="ctl" id="setLake" placeholder="https://script.google.com/macros/s/…/exec" value="${esc(settings.lakeUrl||"")}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"><button class="sameall" id="testLinkBtn" style="margin-top:8px">Test the link</button><div class="alert" id="linkTest" hidden style="margin-top:8px"></div><div class="hint">The web address of the Lake Temperature Google script (ends in /exec). It fills in the lake temperature and receives each submitted round for the daily report. Leave blank to work on this iPad only.</div></div></div>
@@ -1515,7 +1567,7 @@ function toCSV(){
   const fs = allFields();
   const head = ["Submitted", ...fs.map(f=>`${pageById(f.page).tab}: ${f.label}`), "Notes", "Photos"];
   const q = s => `"${String(s??"").replace(/"/g,'""')}"`;
-  const rows = records.map(r=>[r.submitted, ...fs.filter(f=>f.key!=="notes").map(f=>{ const v=r.f[f.key]; return f.check ? (v?"Yes":"") : v; }), r.f.notes, r.photos.length]);
+  const rows = records.map(r=>[r.submitted, ...fs.filter(f=>f.key!=="notes").map(f=>{ const v=r.f[f.key]; return f.check ? (v?"Yes":"") : v; }), r.f.notes, (r.photos||[]).length || r.photoCount || 0]);
   return [head.filter(h=>!h.endsWith(": Notes")), ...rows].map(row=>row.map(q).join(",")).join("\n");
 }
 async function copyText(text){
@@ -1913,6 +1965,7 @@ function applyWeather(force){
 function applyLake(force){
   const lk = lakeCache(); if (!lk || !lk.ok) return false;
   if (force || !filled("lake_f") || val("lake_auto")){
+    if (document.hidden) return false;   // a copy in the background never writes the round
     setValQuiet("lake_f", String(lk.f)); setValQuiet("lake_src", lakeLabel(lk)); setValQuiet("lake_auto", "1"); save(); return true;
   }
   return false;
@@ -2011,6 +2064,20 @@ function scadaLogin(){
 }
 document.addEventListener("click", e=>{ if (e.target.closest("[data-scada]")) scadaLogin(); });
 
+
+/* ---------- App storage. Safari gives this app only about 5 MB, however much the iPad has.
+   Note photos are removed from it once they are safely in Google Drive. If a save ever
+   fails, a red warning stays on screen until saving works again. ---------- */
+function storageUsedKB(){ let n = 0; try { for (let i = 0; i < localStorage.length; i++){ const k = localStorage.key(i); n += (k.length + (localStorage.getItem(k)||"").length) * 2; } } catch(e){} return Math.round(n/1024); }
+function storageWarn(on){
+  let b = document.getElementById("storeWarn");
+  if (!on){ if (b) b.remove(); return; }
+  if (!b){ b = document.createElement("div"); b.id = "storeWarn";
+    b.style.cssText = "position:fixed;left:0;right:0;top:0;z-index:80;background:#c62828;color:#fff;padding:12px 16px;font-size:17px;font-weight:700;text-align:center;line-height:1.35";
+    document.body.appendChild(b); }
+  b.innerHTML = "⚠️ This iPad couldn't save your latest entries — the app's storage is full.<br><span style='font-weight:500'>Don't close the app. Stay on Wi-Fi so old photos upload and free space, then keep going. Tell Tim.</span>";
+}
+
 /* ============================================================
    MESSAGES FROM MANAGEMENT — typed on the "Plant Messages" Google Sheet.
    The iPad picks them up with the lake temperature. Each one pops up once per
@@ -2091,7 +2158,7 @@ async function sendRounds(manual){
   if (!url){ if (manual) toast("Add the Google script link in Settings first"); return; }
   if (sending) return;
   const queue = records.filter(r=>r.sent===false).reverse();   // oldest first
-  if (!queue.length && !records.some(r=>r.sent===true && (r.photos||[]).length && !r.photosSent)) return;
+  if (!queue.length && !records.some(r=>r.sent && (r.photos||[]).length && r.photosSent!==true)) return;
   if (!navigator.onLine){ if (manual) toast("No connection — rounds will send when the iPad is online"); return; }
   sending = true; let sent = 0;
   try {
@@ -2104,8 +2171,7 @@ async function sendRounds(manual){
       } catch(e){ break; }
     }
     // note photos go up after their round, so the managers see them in the morning email
-    for (const r of records.filter(r=>r.sent===true && (r.photos||[]).length && !r.photosSent)){
-      if (Date.now() - new Date(r.submitted).getTime() > 3*864e5){ r.photosSent = "old"; saveRecords(); continue; }
+    for (const r of records.filter(r=>r.sent && (r.photos||[]).length && r.photosSent!==true)){
       let allOk = true;
       for (let i = 0; i < r.photos.length; i++){
         try {
@@ -2115,7 +2181,8 @@ async function sendRounds(manual){
         } catch(e){ allOk = false; break; }
       }
       if (!allOk) break;
-      r.photosSent = true; saveRecords();
+      r.photosSent = true; r.photoCount = r.photos.length; r.photos = [];   // they're in Google Drive now: free the iPad's space
+      saveRecords(); if (LS.set("ncw2_draft", draft)) storageWarn(false);
     }
   } finally { sending = false; }
   if (manual || sent) toast(sent ? `Sent ${sent} round${sent>1?"s":""} to Google` : "Couldn't reach the Google script — will try again later");
@@ -2365,11 +2432,11 @@ document.addEventListener("click", e=>{
   if (ul){ const g = ul.dataset.unlock; withPin(()=>{ if (draft.locked) delete draft.locked[g]; save(); render(); toast(ONCE[g] + " unlocked — it locks again when you leave the page"); }); return; }
   const ak = e.target.closest("[data-ack]");
   if (ak){ e.preventDefault(); const k = ak.dataset.ack; const note = prompt("You saw this reading was out of range.\nWhat did you do about it? (optional — e.g. 'raised the feed rate')", "");
-    if (note === null) return; draft.f[ACK(k)] = note.trim() || "✓"; save(); toast("Acknowledged"); return render(); }
+    if (note === null) return; setVal(ACK(k), note.trim() || "✓"); toast("Acknowledged"); return render(); }
   const ua = e.target.closest("[data-unack]");
-  if (ua){ e.preventDefault(); draft.f[ACK(ua.dataset.unack)] = ""; save(); return render(); }
+  if (ua){ e.preventDefault(); setVal(ACK(ua.dataset.unack), ""); return render(); }
   const oo = e.target.closest("[data-oos]");
-  if (oo){ e.preventDefault(); const k = oo.dataset.oos; draft.f[k] = val(k)==="OOS" ? "" : "OOS"; save(); return render(); }
+  if (oo){ e.preventDefault(); const k = oo.dataset.oos; setVal(k, val(k)==="OOS" ? "" : "OOS"); return render(); }
   const sh = e.target.closest("[data-shrec]");
   if (sh){ sharedOpen = sh.dataset.shrec; view = "sharedRec"; window.scrollTo({top:0}); return render(); }
   const t = e.target.closest("button,[data-page],[data-rec]"); if(!t) return;
@@ -2410,7 +2477,7 @@ document.addEventListener("click", e=>{
   }
   if (t.dataset.radio){ setVal(t.dataset.radio, val(t.dataset.radio)===t.dataset.v ? "" : t.dataset.v); return render(); }
   if (t.dataset.now){ const d=new Date(); setVal(t.dataset.now, `${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`); return render(); }
-  if (t.dataset.delphoto!=null){ draft.photos.splice(+t.dataset.delphoto,1); save(); return render(); }
+  if (t.dataset.delphoto!=null){ (draft.photoDel ||= []).push(photoSig(draft.photos[+t.dataset.delphoto])); draft.photos.splice(+t.dataset.delphoto,1); save(); return render(); }
   if (t.dataset.rec){ openRecordId = t.dataset.rec; view="record"; return render(); }
   switch(t.id){
     case "prev": return step(-1);
@@ -2443,7 +2510,7 @@ document.addEventListener("click", e=>{
     case "sendNow": return sendRounds(true);
     case "sendReadings": records.forEach(r=>{ if (r.sent===true && !r.sentReadings) r.sent=false; }); saveRecords(); render(); return sendRounds(true);
     case "sendOld": return confirmBox("Send the rounds that were submitted before the daily report was set up? They'll be added to the Rounds sheet.", "Send them", ()=>{ records.forEach(r=>{ if (r.sent==="old") r.sent=false; }); saveRecords(); render(); sendRounds(true); });
-    case "copyJson": return copyText(JSON.stringify(records.map(r=>({...r, photos: r.photos.length})), null, 2));
+    case "copyJson": return copyText(JSON.stringify(records.map(r=>({...r, photos: (r.photos||[]).length || r.photoCount || 0})), null, 2));
     case "settingsBtn": return withPin(()=>{ view="settings"; render(); });
     case "backRecs": view = (view==="settings" && !openRecordId) ? "home" : "records"; return render();
     case "delRec": return withPin(()=>confirmBox("Delete this record from this iPad?", "Delete", ()=>{ logDeletion(records.find(r=>r.id===openRecordId)); forgetRecord(openRecordId); saveRecords(); view="records"; render(); }));
@@ -2510,7 +2577,7 @@ function addPhotos(files){
       const s = Math.min(1, 1000/Math.max(img.width, img.height));
       const c = document.createElement("canvas"); c.width = Math.round(img.width*s); c.height = Math.round(img.height*s);
       c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-      draft.photos.push(c.toDataURL("image/jpeg", .7)); URL.revokeObjectURL(url); save(); render();
+      draft.photos.push(c.toDataURL("image/jpeg", .6)); URL.revokeObjectURL(url); save(); render();
     };
     img.src = url;
   });
