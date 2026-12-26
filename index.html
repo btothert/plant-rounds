@@ -708,6 +708,7 @@ const isIcon = () => !!(window.navigator.standalone || (window.matchMedia && mat
 function deviceLabel(){ return `${(settings.ipadName||"").trim() || "Unnamed iPad"} · ${isIcon() ? "home screen icon" : "Safari"} · copy ${copyId}`; }
 let records = LS.get("ncw2_records", []);
 records.forEach(r=>{ if (r.photosSent === "old") delete r.photosSent; });
+setTimeout(()=>tidyStorage(), 300);
 /* Saving merges with what's already stored, so a second copy of the app left open
    (another Safari tab, or the icon and Safari) can never wipe out a round saved by the other. */
 function saveRecords(){
@@ -1212,7 +1213,7 @@ function renderItem(it){
         <label class="photo-btn">📷 Take photo<input type="file" accept="image/*" capture="environment" id="photoIn" hidden multiple></label>
         <label class="photo-btn">🖼️ Choose from gallery<input type="file" accept="image/*" id="photoIn2" hidden multiple></label></div>
         <div class="hint" style="margin:8px 0 4px">Photos are sent with the round and show in the morning email.</div>
-        <div class="thumbs">${draft.photos.map((p,i)=>`<div class="thumb"><img src="${p}" alt="Photo ${i+1}"><button data-delphoto="${i}" aria-label="Remove">×</button></div>`).join("")}</div></div>`;
+        <div class="thumbs">${draft.photos.map((p,i)=>`<div class="thumb"><img src="${photoSrc(p)}" alt="Photo ${i+1}"><button data-delphoto="${i}" aria-label="Remove">×</button></div>`).join("")}</div></div>`;
     case "review": return renderReview();
   }
   return "";
@@ -1510,7 +1511,7 @@ function renderRecord(){
     });
     return h;
   });
-  const photos = (r.photos||[]).map(p=>`<img src="${p}" style="width:160px;border-radius:10px;margin:6px 6px 0 0">`).join("") + (r.photoCount && !(r.photos||[]).length ? `<p class="hint">📷 ${r.photoCount} photo${r.photoCount>1?"s":""} — saved in Google Drive (Rounds Note Photos) and shown in the morning email.</p>` : "");
+  const photos = (r.photos||[]).map(p=>`<img src="${photoSrc(p)}" style="width:160px;border-radius:10px;margin:6px 6px 0 0">`).join("") + (r.photoCount && !(r.photos||[]).length ? `<p class="hint">📷 ${r.photoCount} photo${r.photoCount>1?"s":""} — saved in Google Drive (Rounds Note Photos) and shown in the morning email.</p>` : "");
   $("#main").innerHTML = `<section class="card">
     <div class="page-title"><h2>${esc(fmtDate(r.f.date))} · <b>${esc(r.f.shift||"?")} shift</b></h2><span class="tag">${esc(r.f.incOp||"")}</span></div>
     ${(()=>{ const pc = recordPct(r), ms = r.missing || recordMissing(r);
@@ -2073,9 +2074,73 @@ function storageWarn(on){
   let b = document.getElementById("storeWarn");
   if (!on){ if (b) b.remove(); return; }
   if (!b){ b = document.createElement("div"); b.id = "storeWarn";
-    b.style.cssText = "position:fixed;left:0;right:0;top:0;z-index:80;background:#c62828;color:#fff;padding:12px 16px;font-size:17px;font-weight:700;text-align:center;line-height:1.35";
+    // sits just above the Back/Next bar and never covers the top buttons
+    b.style.cssText = "position:fixed;left:12px;right:12px;bottom:110px;z-index:80;background:#c62828;color:#fff;padding:10px 14px;border-radius:12px;font-size:16px;font-weight:700;line-height:1.35;display:flex;gap:10px;align-items:center;box-shadow:0 6px 20px rgba(0,0,0,.4)";
     document.body.appendChild(b); }
-  b.innerHTML = "⚠️ This iPad couldn't save your latest entries — the app's storage is full.<br><span style='font-weight:500'>Don't close the app. Stay on Wi-Fi so old photos upload and free space, then keep going. Tell Tim.</span>";
+  b.innerHTML = "<div style='flex:1'>⚠️ Couldn't save your latest entries — the app's storage is full. <span style='font-weight:500'>Don't close the app.</span></div><button class='btn' data-freespace style='background:#fff;color:#c62828;font-weight:800;white-space:nowrap'>Free up space</button>";
+  b.querySelector("[data-freespace]").onclick = freeSpaceNow;
+}
+
+
+/* ---------- NOTE PHOTOS live in the iPad's photo storage (IndexedDB, hundreds of MB),
+   not in the small ~5 MB space the rounds are saved in. The round only keeps a short
+   reference ("idb:…") to each photo. ---------- */
+const NoteDB = (()=>{
+  let dbp = null;
+  const open = () => dbp || (dbp = new Promise((res, rej)=>{ const r = indexedDB.open("ncw2_np", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("p", {keyPath:"id"}); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }));
+  const tx = async (mode, fn) => { const db = await open(); return new Promise((res, rej)=>{ const t = db.transaction("p", mode); const req = fn(t.objectStore("p"));
+    t.oncomplete = () => res(req && "result" in req ? req.result : undefined); t.onerror = () => rej(t.error); }); };
+  return { put: o => tx("readwrite", st => st.put(o)), get: id => tx("readonly", st => st.get(id)), del: id => tx("readwrite", st => st.delete(id)) };
+})();
+const photoCache = {}, photoLoading = new Set();
+const isRef = p => typeof p === "string" && p.startsWith("idb:");
+const newPhotoId = () => "np" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+let photoRenderT = null;
+function photoSrc(p){
+  if (!isRef(p)) return p;
+  const id = p.slice(4);
+  if (photoCache[id]) return photoCache[id];
+  if (!photoLoading.has(id)){ photoLoading.add(id);
+    NoteDB.get(id).then(o=>{ if (o && o.data){ photoCache[id] = o.data; clearTimeout(photoRenderT); photoRenderT = setTimeout(()=>{ if (view==="form" || view==="record") render(); }, 150); } }).catch(()=>{}); }
+  return "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
+}
+async function photoData(p){
+  if (!isRef(p)) return p;
+  const id = p.slice(4); if (photoCache[id]) return photoCache[id];
+  const o = await NoteDB.get(id); return o ? o.data : "";
+}
+async function storePhoto(dataUrl){                 // returns the reference to keep in the round
+  try { const id = newPhotoId(); await NoteDB.put({id, data:dataUrl, t:Date.now()}); photoCache[id] = dataUrl; return "idb:" + id; }
+  catch(e){ return dataUrl; }                       // photo storage unavailable: keep it the old way
+}
+async function freeSpaceNow(){
+  await tidyStorage(); sendRounds();
+  if (LS.set("ncw2_draft", draft)){ storageWarn(false); toast("Saved ✓ — space freed"); return; }
+  // still full: clear saved rounds older than 7 days that are already in the Google Sheet
+  const cut = Date.now() - 7*864e5, old = records.filter(r=>r.sent===true && new Date(r.submitted).getTime() < cut);
+  if (old.length && confirm(`Still full. Clear ${old.length} saved round${old.length>1?"s":""} older than a week from this iPad?\n\nThey're already in the Google Sheet and the emails, and you can still see them in Shared records.`)){
+    old.forEach(r=>forgetRecord(r.id)); saveRecords();
+  }
+  if (LS.set("ncw2_draft", draft)){ storageWarn(false); toast("Saved ✓ — space freed"); }
+  else toast("Still full — remove a photo from this round, then try again");
+}
+/* move photos saved by older versions out of the small space, and drop old sent rounds */
+async function tidyStorage(){
+  let moved = false;
+  const move = async (arr, holder) => { for (let i = 0; i < arr.length; i++){ const p = arr[i];
+    if (typeof p === "string" && p.startsWith("data:")){ const ref = await storePhoto(p); if (ref !== p){ arr[i] = ref; if (holder) (holder.photoDel ||= []).push(photoSig(p)); moved = true; } } } };
+  try {
+    await move(draft.photos || [], draft);
+    for (const r of records) await move(r.photos || [], null);
+  } catch(e){}
+  const cut = Date.now() - 21*864e5;                // rounds older than 3 weeks that are safely in the Google Sheet
+  records.filter(r=>r.sent===true && !(r.photos||[]).length && new Date(r.submitted).getTime() < cut).forEach(r=>forgetRecord(r.id));
+  records.forEach(r=>{ delete r.ft; delete r.photoDel; });
+  const okR = saveRecords();
+  if (moved){ draft._ts = Math.max(Date.now(), draftSeen + 1); draftSeen = draft._ts; }
+  const okD = LS.set("ncw2_draft", draft);
+  storageWarn(!(okR !== false && okD));
 }
 
 /* ============================================================
@@ -2175,12 +2240,13 @@ async function sendRounds(manual){
       let allOk = true;
       for (let i = 0; i < r.photos.length; i++){
         try {
-          const res = await fetch(url, {method:"POST", body: JSON.stringify({type:"notephoto", round:r.id, i, n:r.photos.length, data:r.photos[i],
+          const res = await fetch(url, {method:"POST", body: JSON.stringify({type:"notephoto", round:r.id, i, n:r.photos.length, data: await photoData(r.photos[i]),
             date:r.f.date||"", shift:r.f.shift||"", op:r.f.incOp||"", submitted:r.submitted})});
           const d = await res.json(); if (!(d && d.ok)){ allOk = false; break; }
         } catch(e){ allOk = false; break; }
       }
       if (!allOk) break;
+      r.photos.forEach(p=>{ if (isRef(p)) NoteDB.del(p.slice(4)).catch(()=>{}); });
       r.photosSent = true; r.photoCount = r.photos.length; r.photos = [];   // they're in Google Drive now: free the iPad's space
       saveRecords(); if (LS.set("ncw2_draft", draft)) storageWarn(false);
     }
@@ -2477,7 +2543,7 @@ document.addEventListener("click", e=>{
   }
   if (t.dataset.radio){ setVal(t.dataset.radio, val(t.dataset.radio)===t.dataset.v ? "" : t.dataset.v); return render(); }
   if (t.dataset.now){ const d=new Date(); setVal(t.dataset.now, `${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`); return render(); }
-  if (t.dataset.delphoto!=null){ (draft.photoDel ||= []).push(photoSig(draft.photos[+t.dataset.delphoto])); draft.photos.splice(+t.dataset.delphoto,1); save(); return render(); }
+  if (t.dataset.delphoto!=null){ { const p = draft.photos[+t.dataset.delphoto]; (draft.photoDel ||= []).push(photoSig(p)); draft.photos.splice(+t.dataset.delphoto,1); if (isRef(p)) NoteDB.del(p.slice(4)).catch(()=>{}); } save(); return render(); }
   if (t.dataset.rec){ openRecordId = t.dataset.rec; view="record"; return render(); }
   switch(t.id){
     case "prev": return step(-1);
@@ -2542,7 +2608,7 @@ function submit(){
     // one last update to the private Live sheet with the finished numbers
     try { const url = cleanLink(settings.lakeUrl); if (url && navigator.onLine){ const lp = Object.assign(livePayload(), {submitted:true, page:"Submitted"});
       fetch(url, {method:"POST", body: JSON.stringify(lp)}).catch(()=>{}); } } catch(e){}
-    const rec = {...draft, submitted: new Date().toISOString(), device: deviceLabel(), sent: settings.lakeUrl ? false : "old"};
+    const rec = {...draft, submitted: new Date().toISOString(), device: deviceLabel(), sent: settings.lakeUrl ? false : "old"}; delete rec.ft; delete rec.photoDel; delete rec._ts;
     rec.oos = settings.oosFilters.map(Number); rec.missing = recordMissing(rec); rec.pct = recordPct({...rec, pct: undefined});
     records.unshift(rec);
     if (!saveRecords()) toast("Couldn’t save — storage full");
@@ -2577,7 +2643,8 @@ function addPhotos(files){
       const s = Math.min(1, 1000/Math.max(img.width, img.height));
       const c = document.createElement("canvas"); c.width = Math.round(img.width*s); c.height = Math.round(img.height*s);
       c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-      draft.photos.push(c.toDataURL("image/jpeg", .6)); URL.revokeObjectURL(url); save(); render();
+      const data = c.toDataURL("image/jpeg", .6); URL.revokeObjectURL(url);
+      storePhoto(data).then(ref=>{ draft.photos.push(ref); save(); render(); });
     };
     img.src = url;
   });
