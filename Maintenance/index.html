@@ -18,7 +18,7 @@ const TASKS = [
   // ---------------- WEEK 1 ----------------
   { id: 'W1-01', week: 1, day: 1, n: 1,  task: 'Air compressor: drain water from tanks, check oil level. Check portable air tanks outside and start', room: 'Room 305 (portable tanks outside NE Door 17)' },
   { id: 'W1-02', week: 1, day: 1, n: 2,  task: 'Flocculators: check idler, pulley, and lights', room: 'Room 123' },
-  { id: 'W1-03', week: 1, day: 1, n: 3,  task: 'Rapid mixers: check lights, grease bearings', room: 'Outside north' },
+  { id: 'W1-03', week: 1, day: 1, n: 3,  task: 'Rapid mixers: check lights, grease bearings', room: 'Outside north lawn' },
   { id: 'W1-04', week: 1, day: 2, n: 4,  task: 'Alum injection pumps: check for leaks, oil level', room: 'Lower Room 304' },
   { id: 'W1-05', week: 1, day: 2, n: 5,  task: 'Polymer pumps: check for leaks, oil level', room: 'Lower Room 304' },
   { id: 'W1-06', week: 1, day: 2, n: 6,  task: 'Fluoride pumps: check for leaks, oil level', room: 'Lower Room 304' },
@@ -34,7 +34,7 @@ const TASKS = [
   { id: 'W2-03', week: 2, day: 1, n: 3,  task: 'Flights gear drive: grease', room: 'Room 200 (wash water/sludge storage)' },
   { id: 'W2-04', week: 2, day: 2, n: 4,  task: 'Centrifuge: grease bearing, turn shaft', room: 'Room 200 (wash water/sludge)' },
   { id: 'W2-05', week: 2, day: 2, n: 5,  task: 'Boiler room pumps: check', room: 'Rooms 305 + 401' },
-  { id: 'W2-06', week: 2, day: 3, n: 6,  task: 'Cargo motor (front office): grease bearing', room: 'Room 101' },
+  { id: 'W2-06', week: 2, day: 3, n: 6,  task: 'Cargo motor (front office): grease bearing', room: 'Room 103' },
   { id: 'W2-07', week: 2, day: 3, n: 7,  task: 'HVAC system: grease bearing', room: 'Roof' },
   { id: 'W2-08', week: 2, day: 3, n: 8,  task: 'New PEHV dehumidifier: grease bearing', room: 'Room 105' },
   { id: 'W2-09', week: 2, day: 4, n: 9,  task: 'Chlorine room heater motor: lubricate', room: 'Rooms 306 + 307, Doors 13 + 14' },
@@ -377,6 +377,9 @@ function handleTag(text) {
   return true;
 }
 
+// Late only counts once the checklist is official (not during training).
+function isLate(d, t) { return ymd(d) >= CONFIG.START_DATE && isoDay(d) > t.day; }
+
 function startForm(t) {
   if (t.units) return showUnits(t);
   openForm(t, null);
@@ -405,7 +408,7 @@ function openForm(t, unit) {
   $('fTask').textContent = `#${t.n} ${t.task}${unit ? ' — ' + unit : ''}`;
   $('fRoom').textContent = `${DAY_NAMES[t.day]}${t.room ? ' · ' + t.room : ''}`;
   const d = new Date();
-  $('fStamp').textContent = `${d.toLocaleDateString()} ${hm(d)} · ${sel.value}` + (isoDay(d) > t.day ? ' · LATE' : '') + (done[dkey(t.id, unit)] ? ' · already done this week, this will replace it' : '');
+  $('fStamp').textContent = `${d.toLocaleDateString()} ${hm(d)} · ${sel.value}` + (isLate(d, t) ? ' · LATE' : '') + (done[dkey(t.id, unit)] ? ' · already done this week, this will replace it' : '');
   $('notes').value = '';
   $('okBtn').className = 'choice'; $('probBtn').className = 'choice';
   $('photoBtn').style.display = ''; $('retakeBtn').style.display = 'none';
@@ -459,7 +462,7 @@ async function save() {
     taskId: t.id, weekNum: t.week, weekStart: WK.weekStart, day: t.day,
     task: t.task, room: t.room, unit: currentUnit || '',
     date: ymd(d), time: hm(d), initials: sel.value,
-    status, notes, late: isoDay(d) > t.day,
+    status, notes, late: isLate(d, t),
     clientTs: d.toISOString(), photo: photoData, thumb: thumbData,
   };
   $('saveBtn').disabled = true;
