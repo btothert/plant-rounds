@@ -1845,6 +1845,11 @@ function recordScan(id, method, photo){
   const list = draft.scans[id] ||= [];
   const last = list[list.length-1];
   if (last && Date.now() - new Date(last.t).getTime() < 60000 && method!=="manual"){ toast(`${q.name} was already scanned just now`); return goScan(q, last.ph); }
+  // a midnight tag scanned outside 11 PM–1 AM on 3rd shift is usually an accident (its tag sits next to another one)
+  if (q.midnight && val("shift")==="3rd" && !inMidnight(new Date().toISOString())){
+    const ok = confirm(`${q.name} is the 3rd shift MIDNIGHT reading. Scan it between 11 PM and 1 AM.\n\nIt's ${fmtTime(new Date().toISOString())} now. If you meant to scan the tag next to it, tap Cancel — nothing will be recorded.\n\nTap OK only to record it now anyway (it will be flagged).`);
+    if (!ok){ toast(`Not recorded — scan ${q.short||q.name} between 11 PM and 1 AM`); return; }
+  }
   const ph = scanPhase(id);
   list.push({t:new Date().toISOString(), ph, m:method});
   if (photo){ const e = list[list.length-1]; e.pic = 1;
