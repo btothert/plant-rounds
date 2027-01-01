@@ -1223,7 +1223,7 @@ const launches = (()=>{ const n = (LS.get("ncw2_launches", 0) || 0) + 1; LS.set(
 function renderPage(){
   keepY = window.scrollY;
   const p = pageById(pageId);
-  const backTo = p.detail ? (returnTo || p.back) : p.back;
+  const backTo = p.detail ? (returnTo || backOf(p)) : p.back;
   const back = backTo ? `<button class="backlink" data-back="1">‹ Back to ${esc(pageById(backTo).tab)}</button>` : "";
   $("#main").innerHTML = `<section class="card">${back}
     <div class="page-title"><div class="tt"><h2>${p.title}</h2>${p.tag?`<div class="tag" style="text-align:left;margin-top:2px">${p.tag}</div>`:""}${p.pf?`<div class="tag red" style="text-align:left;margin-top:2px">Use when a power failure happens</div>`:""}</div>${p.icon==="none" ? "" : p.icon ? `<img class="ticon ${p.icon}" src="${IMG[p.icon]}" alt="">` : `<img class="ticon logo lgL" src="${IMG.logo}" alt="North Chicago"><img class="ticon logo lgD" src="${IMG.logoW}" alt="North Chicago">`}</div>
@@ -1644,6 +1644,8 @@ function outOfWindow(x){
   return h < a || h > b;
 }
 const START_PAGES = ["start1","start2"];
+// the Filter NTU page is shared by both rounds: in the 2nd round, going back means 2nd Cont., not 1st Cont.
+function backOf(p){ return (p.id==="ntu" && currentRound()==="e") ? "end2" : p.back; }
 function currentRound(){
   const byClock = windowPhase(Date.now()); if (byClock) return byClock;   // inside a round's window: the clock decides
   if (START_PAGES.includes(returnTo)) return "s";
@@ -1652,7 +1654,7 @@ function currentRound(){
 }
 function goPage(id, fromDetailLink){
   if (!pageById(id).detail && ["start1","start2",...END_PAGES].includes(id)){ lastMain = id; }
-  if (fromDetailLink){ if (!pageById(pageId).detail) returnY = window.scrollY; returnTo = pageId; }
+  if (fromDetailLink){ if (!pageById(pageId).detail){ returnY = window.scrollY; returnTo = pageId; } else if (!returnTo) returnTo = backOf(pageById(pageId)); }
   pageId = id; LS.set("ncw2_page", pageId); view="form"; render();
 }
 /* ---------- text size (zooms the whole app) ---------- */
@@ -2449,7 +2451,7 @@ clearBtn.addEventListener("click", e=>{
 function step(dir){
   slideDir = dir;
   const p = pageById(pageId);
-  if (p.detail){ const to = returnTo || p.back, y = returnTo ? returnY : null; returnTo = null; returnY = null; goPage(to); if (y != null) requestAnimationFrame(()=>window.scrollTo({top:y})); return; }
+  if (p.detail){ const to = returnTo || backOf(p), y = returnTo ? returnY : null; returnTo = null; returnY = null; goPage(to); if (y != null) requestAnimationFrame(()=>window.scrollTo({top:y})); return; }
   const order = navOrder(); const i = order.findIndex(x=>x.id===pageId);
   const j = i + dir;
   if (j >= order.length) return submit();
